@@ -1,27 +1,125 @@
 (() => {
   "use strict";
-  const API =
-    "https://imperishable-church-mpesa-backend-fa2a.onrender.com/api/bible";
-  const PUBLIC_KJV = "fallback-kjv";
-  const DB_NAME = "imperishable-bible-local";
-  const DB_VERSION = 1;
-  const STORE = "saved-chapters";
-  const LS_KEY = "imperishable-bible-study-v1";
+
+  const API_ROOT = "https://bible.helloao.org/api";
+  const STUDY_KEY = "imperishable-bible-study-v1";
+  const CACHE_PREFIX = "imperishable-bible-cache-v1:";
+  const CATALOG_TTL = 7 * 86400000;
+  const BOOKS_TTL = 30 * 86400000;
+  const ENGLISH_IDS = [
+    "BSB",
+    "AAB",
+    "ENGWEBP",
+    "eng_kjv",
+    "eng_asv",
+    "eng_web",
+    "eng_leb",
+    "eng_ylt",
+    "eng_fbv",
+    "eng_bbe",
+  ];
+  const LANGUAGE_ORDER = ["eng", "swh", "kik", "luo", "spy"];
+  const LANGUAGE_LABELS = {
+    eng: "English",
+    swh: "Kiswahili",
+    kik: "Gikuyu",
+    luo: "Dholuo",
+    spy: "Kalenjin (Sabaot)",
+  };
+  const CANON = [
+    ["GEN", "Genesis", ["Gen", "Ge", "Gn"]],
+    ["EXO", "Exodus", ["Exod", "Ex", "Exo"]],
+    ["LEV", "Leviticus", ["Lev", "Le", "Lv"]],
+    ["NUM", "Numbers", ["Num", "Nu", "Nm", "Nb"]],
+    ["DEU", "Deuteronomy", ["Deut", "Dt", "De"]],
+    ["JOS", "Joshua", ["Josh", "Jos"]],
+    ["JDG", "Judges", ["Judg", "Jdg", "Jg"]],
+    ["RUT", "Ruth", ["Rth", "Ru"]],
+    ["1SA", "1 Samuel", ["1 Sam", "1 Sa", "First Samuel", "I Samuel", "1Samuel"]],
+    ["2SA", "2 Samuel", ["2 Sam", "2 Sa", "Second Samuel", "II Samuel", "2Samuel"]],
+    ["1KI", "1 Kings", ["1 Kgs", "1 Ki", "First Kings", "I Kings", "1Kings"]],
+    ["2KI", "2 Kings", ["2 Kgs", "2 Ki", "Second Kings", "II Kings", "2Kings"]],
+    ["1CH", "1 Chronicles", ["1 Chron", "1 Chr", "First Chronicles", "I Chronicles", "1Chronicles"]],
+    ["2CH", "2 Chronicles", ["2 Chron", "2 Chr", "Second Chronicles", "II Chronicles", "2Chronicles"]],
+    ["EZR", "Ezra", ["Ezr"]],
+    ["NEH", "Nehemiah", ["Neh", "Ne"]],
+    ["EST", "Esther", ["Esth", "Est"]],
+    ["JOB", "Job", ["Jb"]],
+    ["PSA", "Psalms", ["Psalm", "Ps", "Psa", "Psm"]],
+    ["PRO", "Proverbs", ["Prov", "Pr", "Pro"]],
+    ["ECC", "Ecclesiastes", ["Eccles", "Eccl", "Ecc", "Qoheleth"]],
+    ["SNG", "Song of Solomon", ["Song of Songs", "Canticles", "Song", "SOS", "Cant"]],
+    ["ISA", "Isaiah", ["Isa", "Is"]],
+    ["JER", "Jeremiah", ["Jer", "Je"]],
+    ["LAM", "Lamentations", ["Lam", "La"]],
+    ["EZK", "Ezekiel", ["Ezek", "Eze", "Ezk"]],
+    ["DAN", "Daniel", ["Dan", "Da", "Dn"]],
+    ["HOS", "Hosea", ["Hos", "Ho"]],
+    ["JOL", "Joel", ["Jl", "Joe"]],
+    ["AMO", "Amos", ["Am"]],
+    ["OBA", "Obadiah", ["Obad", "Ob"]],
+    ["JON", "Jonah", ["Jon", "Jnh"]],
+    ["MIC", "Micah", ["Mic", "Mi"]],
+    ["NAM", "Nahum", ["Nah", "Na"]],
+    ["HAB", "Habakkuk", ["Hab", "Hb"]],
+    ["ZEP", "Zephaniah", ["Zeph", "Zep", "Zp"]],
+    ["HAG", "Haggai", ["Hag", "Hg"]],
+    ["ZEC", "Zechariah", ["Zech", "Zec", "Zc"]],
+    ["MAL", "Malachi", ["Mal", "Ml"]],
+    ["MAT", "Matthew", ["Matt", "Mt"]],
+    ["MRK", "Mark", ["Mk", "Mrk", "Mr"]],
+    ["LUK", "Luke", ["Lk", "Luk"]],
+    ["JHN", "John", ["Jn", "Jhn", "Joh"]],
+    ["ACT", "Acts", ["Ac", "Act"]],
+    ["ROM", "Romans", ["Rom", "Ro", "Rm"]],
+    ["1CO", "1 Corinthians", ["1 Cor", "1 Co", "First Corinthians", "I Corinthians", "1Corinthians"]],
+    ["2CO", "2 Corinthians", ["2 Cor", "2 Co", "Second Corinthians", "II Corinthians", "2Corinthians"]],
+    ["GAL", "Galatians", ["Gal", "Ga"]],
+    ["EPH", "Ephesians", ["Eph", "Ep"]],
+    ["PHP", "Philippians", ["Phil", "Php", "Pp"]],
+    ["COL", "Colossians", ["Col", "Co"]],
+    ["1TH", "1 Thessalonians", ["1 Thess", "1 Thes", "1 Th", "First Thessalonians", "I Thessalonians", "1Thessalonians"]],
+    ["2TH", "2 Thessalonians", ["2 Thess", "2 Thes", "2 Th", "Second Thessalonians", "II Thessalonians", "2Thessalonians"]],
+    ["1TI", "1 Timothy", ["1 Tim", "1 Ti", "First Timothy", "I Timothy", "1Timothy"]],
+    ["2TI", "2 Timothy", ["2 Tim", "2 Ti", "Second Timothy", "II Timothy", "2Timothy"]],
+    ["TIT", "Titus", ["Tit", "Ti"]],
+    ["PHM", "Philemon", ["Philem", "Phm", "Pm"]],
+    ["HEB", "Hebrews", ["Heb", "He"]],
+    ["JAS", "James", ["Jas", "Ja"]],
+    ["1PE", "1 Peter", ["1 Pet", "1 Pe", "First Peter", "I Peter", "1Peter"]],
+    ["2PE", "2 Peter", ["2 Pet", "2 Pe", "Second Peter", "II Peter", "2Peter"]],
+    ["1JN", "1 John", ["1 Jn", "1 Jhn", "First John", "I John", "1John"]],
+    ["2JN", "2 John", ["2 Jn", "2 Jhn", "Second John", "II John", "2John"]],
+    ["3JN", "3 John", ["3 Jn", "3 Jhn", "Third John", "III John", "3John"]],
+    ["JUD", "Jude", ["Jud", "Jd"]],
+    ["REV", "Revelation", ["Rev", "Re", "Revelations", "Apocalypse"]],
+  ];
+  const DAILY = [
+    ["JHN", 3, 16],
+    ["PSA", 23, 1],
+    ["ROM", 8, 28],
+    ["PHP", 4, 13],
+    ["ISA", 41, 10],
+    ["MAT", 11, 28],
+    ["PRO", 3, 5],
+    ["HEB", 11, 1],
+    ["1PE", 5, 7],
+    ["JOS", 1, 9],
+  ];
   const $ = (selector) => document.querySelector(selector);
+  const chapterCache = new Map();
+
   const state = {
-    translation: PUBLIC_KJV,
-    translationName: "King James Version (KJV)",
-    audioAvailable: false,
+    translations: [],
+    translation: null,
     books: [],
-    chapters: [],
     book: null,
     chapter: 1,
     current: null,
     currentText: "",
-    selectedVerse: null,
-    saved: loadStudy(),
-    db: null,
+    study: loadStudy(),
   };
+
   const els = {
     translation: $("#translationSelect"),
     book: $("#bookSelect"),
@@ -29,7 +127,11 @@
     nav: $("#bibleNavigation"),
     search: $("#bibleSearch"),
     query: $("#searchQuery"),
+    compareForm: $("#bibleCompare"),
+    compare: $("#compareTranslation"),
     status: $("#bibleStatus"),
+    retry: $("#bibleRetry"),
+    read: $("#openChapter"),
     reader: $("#bibleReader"),
     title: $("#chapterTitle"),
     label: $("#translationLabel"),
@@ -37,911 +139,999 @@
     copyright: $("#scriptureCopyright"),
     previous: $("#previousChapter"),
     next: $("#nextChapter"),
-    results: $("#searchResults"),
-    resultList: $("#searchResultList"),
-    tools: $("#verseTools"),
-    savedList: $("#savedVerseList"),
     font: $("#fontSize"),
     fontValue: $("#fontSizeValue"),
     readingMode: $("#readingMode"),
-    saveOffline: $("#saveOffline"),
-    clearOffline: $("#clearOffline"),
-    loadAudio: $("#loadAudio"),
-    audio: $("#bibleAudio"),
-    offlineMessage: $("#offlineMessage"),
-    compare: $("#compareTranslation"),
-    compareForm: $("#bibleCompare"),
+    shareChapter: $("#shareChapter"),
     comparison: $("#bibleComparison"),
     comparisonGrid: $("#comparisonGrid"),
+    tools: $("#verseTools"),
+    savedList: $("#savedVerseList"),
+    daily: $("#dailyVerse"),
+    dailyText: $("#dailyVerseText"),
+    dailyRef: $("#dailyVerseReference"),
+    dailyAttr: $("#dailyVerseAttribution"),
   };
 
-  function loadStudy() {
-    try {
-      return (
-        JSON.parse(localStorage.getItem(LS_KEY)) || {
-          bookmarks: {},
-          notes: {},
-          highlights: {},
-          preferences: {},
-        }
-      );
-    } catch {
-      return { bookmarks: {}, notes: {}, highlights: {}, preferences: {} };
+  const params = new URLSearchParams(location.search);
+  const initial = {
+    translation: params.get("translation"),
+    book: params.get("book"),
+    chapter: Number(params.get("chapter")) || null,
+    verse: Number(params.get("verse")) || null,
+  };
+  const legacyReference = params.get("ref");
+  if (legacyReference) {
+    const parsed = parseReference(legacyReference);
+    if (parsed) {
+      initial.book = parsed.book.id;
+      initial.chapter = parsed.chapter;
+      initial.verse = parsed.verseStart;
     }
   }
+
+  function loadStudy() {
+    const fallback = { bookmarks: {}, notes: {}, highlights: {}, preferences: {} };
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STUDY_KEY) || "null");
+      if (!parsed || typeof parsed !== "object") return fallback;
+      return {
+        bookmarks:
+          parsed.bookmarks && typeof parsed.bookmarks === "object" ? parsed.bookmarks : {},
+        notes: parsed.notes && typeof parsed.notes === "object" ? parsed.notes : {},
+        highlights:
+          parsed.highlights && typeof parsed.highlights === "object"
+            ? parsed.highlights
+            : {},
+        preferences:
+          parsed.preferences && typeof parsed.preferences === "object"
+            ? parsed.preferences
+            : {},
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
   function persistStudy() {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(state.saved));
+      localStorage.setItem(STUDY_KEY, JSON.stringify(state.study));
     } catch {
-      setStatus(
-        "Your browser could not save study notes. Check available storage.",
-        "error",
-      );
+      setStatus("Your note could not be saved on this device.", "error");
     }
   }
+
   function setStatus(message, kind = "") {
     els.status.textContent = message;
     els.status.dataset.state = kind;
   }
-  function jsonRequest(path, timeout = 11000) {
+
+  function friendlyMessage(error) {
+    if (error?.name === "AbortError") {
+      return "This is taking longer than usual. Please try again.";
+    }
+    if (error?.status === 404) {
+      return "That passage is not available in this translation.";
+    }
+    return "We couldn't load the Bible just now. Please check your connection and try again.";
+  }
+
+  async function fetchJson(url, timeout = 15000) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    return fetch(`${API}${path}`, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok)
-          throw new Error(data.error || `Request failed (${response.status})`);
-        return data;
-      })
-      .finally(() => clearTimeout(timer));
+    const timer = window.setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        const error = new Error("request-failed");
+        error.status = response.status;
+        throw error;
+      }
+      return await response.json();
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
-  function openDb() {
-    if (!("indexedDB" in window)) return Promise.resolve(null);
-    return new Promise((resolve) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE))
-          db.createObjectStore(STORE, { keyPath: "key" });
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-    });
+
+  function readCache(key, maxAge) {
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (
+        !parsed ||
+        !Array.isArray(parsed.data) ||
+        Date.now() - Number(parsed.savedAt) > maxAge
+      ) {
+        localStorage.removeItem(CACHE_PREFIX + key);
+        return null;
+      }
+      return parsed.data;
+    } catch {
+      return null;
+    }
   }
-  function chapterKey(translation, book, chapter) {
-    return `${translation}|${book}|${chapter}`;
+
+  function writeCache(key, data) {
+    try {
+      localStorage.setItem(
+        CACHE_PREFIX + key,
+        JSON.stringify({ savedAt: Date.now(), data }),
+      );
+    } catch {
+      /* The reader still works when storage is unavailable. */
+    }
   }
-  function dbGet(key) {
-    if (!state.db) return Promise.resolve(null);
-    return new Promise((resolve) => {
-      const tx = state.db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(key);
-      req.onsuccess = () => {
-        const value = req.result;
-        if (value && Date.now() - value.savedAt <= 30 * 86400000)
-          resolve(value);
-        else {
-          if (value) dbDelete(key);
-          resolve(null);
+
+  function normalizeBook(value) {
+    return String(value || "")
+      .toLowerCase()
+      .replace(/[.'’]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^([1-3])(?=[a-z])/, "$1 ");
+  }
+
+  function findCanonBook(part) {
+    const query = normalizeBook(part);
+    if (!query) return null;
+    let match = null;
+    for (const [id, name, aliases] of CANON) {
+      for (const alias of [name, id, ...aliases]) {
+        if (normalizeBook(alias) !== query) continue;
+        if (!match || name.length > match.name.length) match = { id, name };
+      }
+    }
+    return match;
+  }
+
+  function findBook(part) {
+    const canon = findCanonBook(part);
+    if (canon) {
+      const local = state.books.find((book) => book.id === canon.id);
+      return local
+        ? { id: local.id, name: local.name || canon.name }
+        : { id: canon.id, name: canon.name, missing: true };
+    }
+    const query = normalizeBook(part);
+    const local = state.books.find((book) =>
+      [book.name, book.commonName, book.shortName, book.id].some(
+        (value) => normalizeBook(value) === query,
+      ),
+    );
+    return local ? { id: local.id, name: local.name || local.commonName } : null;
+  }
+
+  function parseReference(input) {
+    const raw = String(input || "").trim().replace(/\s+/g, " ");
+    if (!raw) return null;
+    let bookPart = raw;
+    let chapter = null;
+    let verseStart = null;
+    let verseEnd = null;
+    const match = raw.match(
+      /^(.*?)\s+(\d{1,3})(?:\s*:\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/,
+    );
+    if (match && match[1].trim()) {
+      bookPart = match[1].trim();
+      chapter = Number(match[2]);
+      verseStart = match[3] ? Number(match[3]) : null;
+      verseEnd = match[4] ? Number(match[4]) : verseStart;
+    }
+    const book = findBook(bookPart);
+    if (!book) return null;
+    return { book, chapter: chapter || 1, verseStart, verseEnd };
+  }
+
+  async function getChapter(translationId, bookId, chapter) {
+    const key = `${translationId}:${bookId}:${chapter}`;
+    if (chapterCache.has(key)) return chapterCache.get(key);
+    const data = await fetchJson(
+      `${API_ROOT}/${encodeURIComponent(translationId)}/${encodeURIComponent(bookId)}/${encodeURIComponent(chapter)}.simple.json`,
+    );
+    chapterCache.set(key, data);
+    if (chapterCache.size > 24) {
+      chapterCache.delete(chapterCache.keys().next().value);
+    }
+    return data;
+  }
+
+  async function loadCatalog() {
+    const cached = readCache("catalog", CATALOG_TTL);
+    if (cached) return cached;
+    const data = await fetchJson(`${API_ROOT}/available_translations.json`);
+    const list = (data.translations || [])
+      .filter((item) => LANGUAGE_ORDER.includes(item.language))
+      .filter(
+        (item) =>
+          Array.isArray(item.availableFormats) &&
+          item.availableFormats.includes("json"),
+      )
+      .filter(
+        (item) =>
+          item.language !== "eng" ||
+          (ENGLISH_IDS.includes(item.id) && Number(item.numberOfBooks) >= 66),
+      )
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        englishName: item.englishName || item.name,
+        shortName: item.shortName || "",
+        language: item.language,
+        languageName: item.languageName || "",
+        numberOfBooks: Number(item.numberOfBooks) || 0,
+        licenseNotice: item.licenseNotice || "",
+        licenseUrl: item.licenseUrl || "",
+        publicDomain: Boolean(item.license?.publicDomain),
+      }))
+      .sort((a, b) => {
+        const language =
+          LANGUAGE_ORDER.indexOf(a.language) - LANGUAGE_ORDER.indexOf(b.language);
+        if (language) return language;
+        if (a.language === "eng") {
+          const aIndex = ENGLISH_IDS.indexOf(a.id);
+          const bIndex = ENGLISH_IDS.indexOf(b.id);
+          return (aIndex < 0 ? 99 : aIndex) - (bIndex < 0 ? 99 : bIndex);
         }
-      };
-      req.onerror = () => resolve(null);
-    });
+        return (a.englishName || a.name).localeCompare(b.englishName || b.name);
+      });
+    if (!list.length) throw new Error("empty-catalog");
+    writeCache("catalog", list);
+    return list;
   }
-  function dbPut(record) {
-    if (!state.db) return Promise.resolve(false);
-    return new Promise((resolve) => {
-      const tx = state.db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(record);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-    });
+
+  function buildTranslationSelect() {
+    els.translation.replaceChildren();
+    let group = null;
+    let groupLanguage = null;
+    for (const translation of state.translations) {
+      if (translation.language !== groupLanguage) {
+        groupLanguage = translation.language;
+        group = document.createElement("optgroup");
+        group.label =
+          LANGUAGE_LABELS[translation.language] ||
+          translation.languageName ||
+          translation.language;
+        els.translation.append(group);
+      }
+      const option = document.createElement("option");
+      option.value = translation.id;
+      option.textContent = translation.englishName || translation.name;
+      group.append(option);
+    }
   }
-  function dbDelete(key) {
-    if (!state.db) return;
+
+  function chooseTranslation() {
+    const saved = state.study.preferences.last?.translation;
+    const browserSwahili = String(navigator.language || "")
+      .toLowerCase()
+      .startsWith("sw");
+    const candidates = [
+      initial.translation,
+      saved,
+      browserSwahili ? "swh_bib" : "BSB",
+      "BSB",
+      "swh_bib",
+    ].filter(Boolean);
+    const selected =
+      candidates
+        .map((id) => state.translations.find((item) => item.id === id))
+        .find(Boolean) ||
+      state.translations.find((item) => item.language === "eng") ||
+      state.translations[0];
+    state.translation = selected;
+    els.translation.value = selected.id;
+  }
+
+  function updateCompareOptions() {
+    els.compare.replaceChildren();
+    let group = null;
+    let groupLanguage = null;
+    for (const translation of state.translations) {
+      if (translation.id === state.translation?.id) continue;
+      if (translation.language !== groupLanguage) {
+        groupLanguage = translation.language;
+        group = document.createElement("optgroup");
+        group.label =
+          LANGUAGE_LABELS[translation.language] ||
+          translation.languageName ||
+          translation.language;
+        els.compare.append(group);
+      }
+      const option = document.createElement("option");
+      option.value = translation.id;
+      option.textContent = translation.englishName || translation.name;
+      group.append(option);
+    }
+    const hasOptions = els.compare.options.length > 0;
+    els.compare.disabled = !hasOptions;
+    els.compareForm.hidden = !hasOptions;
+  }
+
+  function buildBookSelect() {
+    els.book.replaceChildren();
+    const groups = [
+      ["Old Testament", (book) => !book.isApocryphal && book.order >= 1 && book.order <= 39],
+      ["New Testament", (book) => !book.isApocryphal && book.order >= 40 && book.order <= 66],
+      ["Other books", (book) => book.isApocryphal || book.order > 66],
+    ];
+    let added = 0;
+    for (const [label, test] of groups) {
+      const books = state.books.filter(test);
+      if (!books.length) continue;
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const book of books) {
+        const option = document.createElement("option");
+        option.value = book.id;
+        option.textContent = book.name;
+        group.append(option);
+      }
+      els.book.append(group);
+      added += books.length;
+    }
+    if (!added) {
+      for (const book of state.books) {
+        const option = document.createElement("option");
+        option.value = book.id;
+        option.textContent = book.name;
+        els.book.append(option);
+      }
+    }
+  }
+
+  function buildChapterSelect(preferred = null) {
+    if (!state.book) return;
+    const first = Number(state.book.firstChapterNumber) || 1;
+    const count = Number(state.book.numberOfChapters) || 0;
+    els.chapter.replaceChildren();
+    for (let number = first; number < first + count; number += 1) {
+      const option = document.createElement("option");
+      option.value = String(number);
+      option.textContent = String(number);
+      els.chapter.append(option);
+    }
+    if (!els.chapter.options.length) throw new Error("empty-chapters");
+    const target =
+      preferred &&
+      [...els.chapter.options].some(
+        (option) => Number(option.value) === Number(preferred),
+      )
+        ? Number(preferred)
+        : first;
+    els.chapter.value = String(target);
+    els.chapter.disabled = false;
+    state.chapter = target;
+  }
+
+  async function loadBooks({ bookId = null, chapter = null } = {}) {
+    if (!state.translation) return;
+    els.book.disabled = true;
+    els.chapter.disabled = true;
+    setStatus("Loading books…", "loading");
     try {
-      state.db.transaction(STORE, "readwrite").objectStore(STORE).delete(key);
-    } catch {}
-  }
-  async function cachedApi(path, key) {
-    try {
-      const data = await jsonRequest(path);
-      await dbPut({ key: `meta:${key}`, savedAt: Date.now(), data });
-      return data;
+      const cacheKey = `books:${state.translation.id}`;
+      let books = readCache(cacheKey, BOOKS_TTL);
+      if (!books) {
+        const data = await fetchJson(
+          `${API_ROOT}/${encodeURIComponent(state.translation.id)}/books.json`,
+        );
+        books = (data.books || []).map((book) => ({
+          id: book.id,
+          name: book.name || book.commonName || book.id,
+          commonName: book.commonName || book.name || book.id,
+          shortName: book.shortName || "",
+          order: Number(book.order) || 0,
+          numberOfChapters: Number(book.numberOfChapters) || 0,
+          firstChapterNumber: Number(book.firstChapterNumber) || 1,
+          isApocryphal: Boolean(book.isApocryphal),
+        }));
+        if (!books.length) throw new Error("empty-books");
+        writeCache(cacheKey, books);
+      }
+      state.books = books;
+      buildBookSelect();
+      const saved = state.study.preferences.last;
+      const target =
+        state.books.find((book) => book.id === bookId) ||
+        state.books.find((book) => book.id === saved?.book) ||
+        state.books[0];
+      state.book = target;
+      els.book.value = target.id;
+      els.book.disabled = false;
+      buildChapterSelect(chapter);
+      setStatus("");
     } catch (error) {
-      const local = await dbGet(`meta:${key}`);
-      if (local?.data) return local.data;
+      setStatus(friendlyMessage(error), "error");
       throw error;
     }
   }
-  function makeOption(select, value, label) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    select.append(option);
-  }
-  function refreshCompareOptions() {
-    if (!els.compare) return;
-    const current = state.translation;
-    els.compare.replaceChildren();
-    const options = [...els.translation.options].filter((option) => option.value !== current);
-    for (const option of options) makeOption(els.compare, option.value, option.textContent);
-    els.compare.disabled = !options.length;
-  }
-  function renderComparison(data, translationName) {
-    if (!els.comparisonGrid || !els.comparison) return;
-    const panel = document.createElement("article");
-    panel.className = "comparison-panel";
-    const heading = document.createElement("h3");
-    heading.textContent = `${translationName} · ${data.reference || `${data.book} ${data.chapter}`}`;
-    panel.append(heading);
-    for (const verse of data.verses || []) {
-      const p = document.createElement("p");
-      const number = document.createElement("sup");
-      number.textContent = String(verse.verse);
-      p.append(number, document.createTextNode(verse.text || ""));
-      panel.append(p);
-    }
-    els.comparisonGrid.replaceChildren(panel);
-    els.comparison.hidden = false;
-  }
-  async function loadComparison() {
-    if (!els.compare?.value || !state.book || !state.chapter) return;
-    setStatus("Loading comparison…", "loading");
-    try {
-      const data = await jsonRequest(`/chapter?translation=${encodeURIComponent(els.compare.value)}&book=${encodeURIComponent(state.book)}&chapter=${encodeURIComponent(state.chapter)}`);
-      renderComparison(data, els.compare.selectedOptions[0]?.textContent || "Comparison translation");
-      setStatus("Chapter comparison loaded.");
-    } catch (error) {
-      setStatus(error.name === "AbortError" ? "Comparison request timed out." : error.message, "error");
-    }
-  }
-  function reportFums(token) {
-    if (token && typeof window.fums === "function") {
-      try {
-        window.fums("trackView", token);
-      } catch (error) {
-        console.warn("Scripture view tracking was unavailable:", error);
-      }
-    }
-  }
-  function safeInlineMarkup(html, book, chapter) {
-    const parsed = new DOMParser().parseFromString(
-      `<section>${html || ""}</section>`,
-      "text/html",
+
+  function renderCopyright() {
+    els.copyright.replaceChildren();
+    if (!state.translation) return;
+    const translation = state.translation;
+    const parts = [translation.englishName || translation.name];
+    if (translation.publicDomain) parts.push("Public domain");
+    else if (translation.licenseNotice) parts.push(translation.licenseNotice);
+    els.copyright.append(
+      document.createTextNode(parts.filter(Boolean).join(" · ")),
     );
-    const root = parsed.body.firstElementChild;
-    let activeVerse = "";
-    let autoNumber = 0;
-    const allowed = new Set([
-      "P",
-      "DIV",
-      "SPAN",
-      "BR",
-      "EM",
-      "I",
-      "STRONG",
-      "B",
-      "SUP",
-      "H2",
-      "H3",
-      "H4",
-      "BLOCKQUOTE",
-    ]);
-    function copyNode(node, parent) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        if (!node.nodeValue.trim() && !activeVerse) return;
-        const text = node.nodeValue;
-        if (!activeVerse) {
-          parent.append(document.createTextNode(text));
-          return;
-        }
-        const span = document.createElement("span");
-        span.dataset.verseRef = activeVerse;
-        span.textContent = text;
-        parent.append(span);
-        return;
-      }
-      if (node.nodeType !== Node.ELEMENT_NODE) return;
-      const tag = node.tagName;
-      if (
-        (tag === "SPAN" || tag === "SUP") &&
-        /(^|\s)(v|verse-number|versenum)(\s|$)/i.test(
-          node.getAttribute("class") || "",
-        )
-      ) {
-        const id = (node.id || "").match(/([A-Z0-9]{2,5})\.(\d+)\.(\d+)/i);
-        const n = Number(
-          node.getAttribute("data-number") ||
-            node.textContent.match(/\d+/)?.[0],
-        );
-        if (id) activeVerse = `${id[1]}.${id[2]}.${id[3]}`;
-        else if (n) activeVerse = `${book}.${chapter}.${n}`;
-        else activeVerse = `${book}.${chapter}.${++autoNumber}`;
-        const marker = document.createElement("sup");
-        marker.className = "verse-number";
-        marker.textContent = String(n || autoNumber);
-        parent.append(marker);
-        return;
-      }
-      if (!allowed.has(tag)) {
-        for (const child of node.childNodes) copyNode(child, parent);
-        return;
-      }
-      const el = document.createElement(tag.toLowerCase());
-      if (tag === "P" || tag === "DIV") el.className = "scripture-paragraph";
-      parent.append(el);
-      for (const child of node.childNodes) copyNode(child, el);
+    if (translation.licenseUrl) {
+      const link = document.createElement("a");
+      link.href = translation.licenseUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "License";
+      els.copyright.append(document.createTextNode(" · "), link);
     }
-    const result = document.createDocumentFragment();
-    for (const child of root.childNodes) copyNode(child, result);
-    return result;
   }
+
   function renderChapter(data) {
     state.current = data;
-    state.currentText = "";
-    state.book = data.bookId || state.book;
-    state.chapter = Number(data.chapter) || state.chapter;
+    const bookName = data.book?.name || state.book?.name || "";
+    const chapterNumber = Number(data.chapter?.number) || state.chapter;
+    state.chapter = chapterNumber;
     els.text.replaceChildren();
-    if (Array.isArray(data.verses)) {
-      const fragment = document.createDocumentFragment();
-      for (const item of data.verses) {
-        const p = document.createElement("p");
-        p.className = "scripture-paragraph";
-        const sup = document.createElement("sup");
-        sup.className = "verse-number";
-        sup.textContent = String(item.verse);
-        const span = document.createElement("span");
-        const ref = `${item.book_id || state.book}.${data.chapter}.${item.verse}`;
-        span.dataset.verseRef = ref;
-        span.textContent = item.text || "";
-        p.append(sup, span);
-        fragment.append(p);
-        state.currentText += `${item.text || ""} `;
+    const content = Array.isArray(data.chapter?.content) ? data.chapter.content : [];
+    const fragment = document.createDocumentFragment();
+    const verseTexts = [];
+    for (const item of content) {
+      if (item.type === "heading" && item.text) {
+        const heading = document.createElement("h3");
+        heading.textContent = item.text;
+        fragment.append(heading);
+        continue;
       }
-      els.text.append(fragment);
-    } else {
-      els.text.append(
-        safeInlineMarkup(data.content, data.bookId || state.book, data.chapter),
-      );
-      state.currentText = els.text.textContent || "";
+      if (item.type !== "verse" || !Number.isInteger(Number(item.number))) continue;
+      const paragraph = document.createElement("p");
+      paragraph.className = "scripture-paragraph";
+      const number = document.createElement("sup");
+      number.className = "verse-number";
+      number.textContent = String(item.number);
+      const span = document.createElement("span");
+      span.dataset.verseRef = `${state.book?.id || data.book?.id}.${chapterNumber}.${item.number}`;
+      span.textContent = item.text || "";
+      paragraph.append(number, span);
+      fragment.append(paragraph);
+      verseTexts.push(item.text || "");
     }
-    els.title.textContent =
-      data.reference || `${data.book || state.book} ${data.chapter}`;
-    els.label.textContent = state.translationName;
-    els.copyright.textContent = data.copyright || "";
+    if (!verseTexts.length) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = "This chapter is not available in the selected translation.";
+      fragment.append(paragraph);
+    }
+    els.text.append(fragment);
+    els.title.textContent = `${bookName} ${chapterNumber}`;
+    els.label.textContent =
+      state.translation?.englishName || state.translation?.name || "";
+    renderCopyright();
     els.reader.hidden = false;
-    els.results.hidden = true;
-    els.text.style.fontSize = `${Number(state.saved.preferences.fontSize) || 20}px`;
-    const isKjv =
-      state.translation === PUBLIC_KJV && data.offlineAllowed === true;
-    els.saveOffline.hidden = !isKjv;
-    els.clearOffline.hidden = !isKjv;
-    els.loadAudio.hidden = !state.audioAvailable;
-    els.audio.pause();
-    els.audio.hidden = true;
-    els.audio.removeAttribute("src");
-    els.offlineMessage.textContent = "";
+    applyFontSize(Number(state.study.preferences.fontSize) || 20, false);
+    state.currentText = verseTexts.join(" ");
     els.text.querySelectorAll("[data-verse-ref]").forEach((node) => {
-      if (state.saved.highlights[node.dataset.verseRef])
+      if (state.study.highlights[node.dataset.verseRef]) {
         node.classList.add("is-highlighted");
+      }
     });
-    const token = data.fumsToken;
-    reportFums(token);
-    saveProgress();
     updateNavigation();
   }
+
+  function applyFontSize(size, persist = true) {
+    const value = Math.min(30, Math.max(16, Number(size) || 20));
+    els.text.style.fontSize = `${value}px`;
+    els.font.value = String(value);
+    els.fontValue.textContent = `${value} px`;
+    if (persist) {
+      state.study.preferences.fontSize = value;
+      persistStudy();
+    }
+  }
+
+  function updateNavigation() {
+    const bookIndex = state.books.findIndex(
+      (book) => book.id === state.book?.id,
+    );
+    const chapterIndex = els.chapter.selectedIndex;
+    const lastChapter = els.chapter.options.length - 1;
+    els.previous.disabled = bookIndex <= 0 && chapterIndex <= 0;
+    els.next.disabled =
+      bookIndex >= state.books.length - 1 && chapterIndex >= lastChapter;
+  }
+
+  function focusVerse(number) {
+    const verse = Number(number);
+    if (!verse || !state.book) return;
+    const node = els.text.querySelector(
+      `[data-verse-ref="${state.book.id}.${state.chapter}.${verse}"]`,
+    );
+    if (!node) return;
+    node.classList.add("is-focused");
+    node.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => node.classList.remove("is-focused"), 3500);
+  }
+
+  function updateUrl(verse = null) {
+    if (!state.translation || !state.book) return;
+    const url = new URL(location.href);
+    url.search = "";
+    url.searchParams.set("translation", state.translation.id);
+    url.searchParams.set("book", state.book.id);
+    url.searchParams.set("chapter", String(state.chapter));
+    if (verse) url.searchParams.set("verse", String(verse));
+    history.replaceState(null, "", url);
+  }
+
   function saveProgress() {
-    state.saved.preferences.last = {
-      translation: state.translation,
-      book: state.book,
+    state.study.preferences.last = {
+      translation: state.translation.id,
+      book: state.book.id,
       chapter: state.chapter,
     };
     persistStudy();
   }
-  function updateNavigation() {
-    const index = els.chapter.selectedIndex;
-    const bookIndex = state.books.findIndex((book) => book.id === state.book);
-    els.previous.disabled = index < 0 || (index === 0 && bookIndex <= 0);
-    els.next.disabled =
-      index < 0 ||
-      (index === els.chapter.options.length - 1 &&
-        bookIndex >= state.books.length - 1);
-  }
-  async function loadTranslations() {
-    els.translation.disabled = true;
+
+  async function loadChapter({ verse = null, quiet = false } = {}) {
+    if (!state.translation || !state.book) return;
+    const chapter = Number(els.chapter.value) || state.chapter;
+    state.chapter = chapter;
+    if (!quiet) setStatus("Loading…", "loading");
+    els.reader.setAttribute("aria-busy", "true");
     try {
-      const data = await cachedApi("/translations", "translations");
-      const list = data.translations || [];
-      els.translation.replaceChildren();
-      for (const t of list) {
-        const lang = t.language || t.languageCode || "Unknown language";
-        makeOption(els.translation, t.id, `${t.name} · ${lang}`);
-        els.translation.lastElementChild.dataset.audioAvailable = String(
-          Boolean(t.audioBibles?.length),
-        );
-      }
-      if (!list.length)
-        throw new Error(
-          "No approved Bible translations are currently available.",
-        );
-      const last = state.saved.preferences.last;
-      const preferred =
-        list.find((t) => t.id === last?.translation) ||
-        list.find((t) => t.id === PUBLIC_KJV) ||
-        list[0];
-      state.translation = preferred.id;
-      state.translationName = preferred.name;
-      state.audioAvailable = Boolean(preferred.audioBibles?.length);
-      els.translation.value = preferred.id;
-      els.translation.disabled = false;
-      refreshCompareOptions();
-      if (data.warning) setStatus(data.warning, "");
-      await loadBooks(
-        last?.book && preferred.id === last.translation ? last.book : null,
-        last?.chapter,
+      const data = await getChapter(
+        state.translation.id,
+        state.book.id,
+        chapter,
       );
+      renderChapter(data);
+      setStatus("");
+      updateUrl(verse);
+      saveProgress();
+      if (!els.comparison.hidden) loadComparison({ quiet: true });
+      if (verse) focusVerse(verse);
     } catch (error) {
-      const local = await dbGet("meta:translations");
-      const list = local?.data?.translations || [
-        {
-          id: PUBLIC_KJV,
-          name: "King James Version (KJV)",
-          language: "English",
-          offlineAllowed: true,
-        },
-      ];
-      if (list.length) {
-        els.translation.replaceChildren();
-        for (const t of list) {
-          makeOption(
-            els.translation,
-            t.id,
-            `${t.name} · ${t.language || "English"}`,
-          );
-          els.translation.lastElementChild.dataset.audioAvailable = String(
-            Boolean(t.audioBibles?.length),
-          );
-        }
-        state.translation = PUBLIC_KJV;
-        state.audioAvailable = false;
-        state.translationName = "King James Version (KJV)";
-        els.translation.value = PUBLIC_KJV;
-        els.translation.disabled = false;
-        await loadBooks();
-        setStatus("Offline mode · only saved KJV chapters can be read.");
-      } else {
-        els.translation.disabled = true;
+      setStatus(friendlyMessage(error), "error");
+    } finally {
+      els.reader.removeAttribute("aria-busy");
+    }
+  }
+
+  function comparisonPanel(translation, data) {
+    const panel = document.createElement("article");
+    panel.className = "comparison-panel";
+    const title = document.createElement("h3");
+    title.textContent = translation.englishName || translation.name;
+    panel.append(title);
+    const content = Array.isArray(data.chapter?.content)
+      ? data.chapter.content
+      : [];
+    let count = 0;
+    for (const item of content) {
+      if (item.type !== "verse" || !Number.isInteger(Number(item.number))) continue;
+      const paragraph = document.createElement("p");
+      const number = document.createElement("sup");
+      number.textContent = String(item.number);
+      paragraph.append(number, document.createTextNode(item.text || ""));
+      panel.append(paragraph);
+      count += 1;
+    }
+    if (!count) {
+      const message = document.createElement("p");
+      message.className = "comparison-empty";
+      message.textContent = "This chapter is not available in this translation.";
+      panel.append(message);
+    }
+    return panel;
+  }
+
+  function unavailablePanel(translation) {
+    const panel = document.createElement("article");
+    panel.className = "comparison-panel";
+    const title = document.createElement("h3");
+    title.textContent = translation.englishName || translation.name;
+    const message = document.createElement("p");
+    message.className = "comparison-empty";
+    message.textContent = "This book is not included in this translation.";
+    panel.append(title, message);
+    return panel;
+  }
+
+  async function loadComparison({ quiet = false } = {}) {
+    if (!state.translation || !state.book || !state.current) return;
+    const other = state.translations.find(
+      (translation) => translation.id === els.compare.value,
+    );
+    if (!other || other.id === state.translation.id) {
+      els.comparison.hidden = true;
+      return;
+    }
+    if (!quiet) setStatus("Loading comparison…", "loading");
+    try {
+      const data = await getChapter(other.id, state.book.id, state.chapter);
+      els.comparisonGrid.replaceChildren(
+        comparisonPanel(state.translation, state.current),
+        comparisonPanel(other, data),
+      );
+      els.comparison.hidden = false;
+      if (!quiet) setStatus("");
+    } catch (error) {
+      if (error?.status === 404) {
+        els.comparisonGrid.replaceChildren(
+          comparisonPanel(state.translation, state.current),
+          unavailablePanel(other),
+        );
+        els.comparison.hidden = false;
+        if (!quiet) setStatus("");
+        return;
+      }
+      setStatus(friendlyMessage(error), "error");
+    }
+  }
+
+  async function changeChapter(delta) {
+    const chapterIndex = els.chapter.selectedIndex + delta;
+    if (chapterIndex >= 0 && chapterIndex < els.chapter.options.length) {
+      els.chapter.selectedIndex = chapterIndex;
+      await loadChapter();
+      return;
+    }
+    const bookIndex =
+      state.books.findIndex((book) => book.id === state.book?.id) + delta;
+    const nextBook = state.books[bookIndex];
+    if (!nextBook) return;
+    state.book = nextBook;
+    els.book.value = nextBook.id;
+    try {
+      buildChapterSelect(delta > 0 ? nextBook.firstChapterNumber : null);
+    } catch (error) {
+      setStatus(friendlyMessage(error), "error");
+      return;
+    }
+    if (delta < 0) els.chapter.selectedIndex = els.chapter.options.length - 1;
+    await loadChapter();
+  }
+
+  async function findPassage(query) {
+    if (!state.books.length) {
+      setStatus("The Bible is still loading. Please try again in a moment.", "error");
+      return;
+    }
+    const parsed = parseReference(query);
+    if (!parsed) {
+      setStatus(
+        "Enter a book and chapter, or a verse reference such as John 3:16.",
+        "error",
+      );
+      return;
+    }
+    const target = state.books.find((book) => book.id === parsed.book.id);
+    if (!target) {
+      setStatus(`${parsed.book.name} is not included in this translation.`, "error");
+      return;
+    }
+    state.book = target;
+    els.book.value = target.id;
+    try {
+      buildChapterSelect(parsed.chapter);
+    } catch (error) {
+      setStatus(friendlyMessage(error), "error");
+      return;
+    }
+    if (Number(els.chapter.value) !== Number(parsed.chapter)) {
+      setStatus(`${target.name} does not have chapter ${parsed.chapter}.`, "error");
+      return;
+    }
+    await loadChapter({ verse: parsed.verseStart });
+    if (parsed.verseStart) {
+      const found = [...els.text.querySelectorAll("[data-verse-ref]")].some(
+        (node) => node.dataset.verseRef.endsWith(`.${parsed.verseStart}`),
+      );
+      if (!found) {
         setStatus(
-          error.name === "AbortError"
-            ? "Bible translation request timed out. Please try again."
-            : error.message,
+          `${target.name} ${parsed.chapter} does not include verse ${parsed.verseStart}.`,
           "error",
         );
       }
     }
   }
-  async function loadBooks(preferredBook = null, preferredChapter = null) {
-    setStatus("Loading books…", "loading");
-    els.book.disabled = true;
-    els.chapter.disabled = true;
-    try {
-      const data = await cachedApi(
-        `/books?translation=${encodeURIComponent(state.translation)}`,
-        `books:${state.translation}`,
-      );
-      state.books = data.books || [];
-      els.book.replaceChildren();
-      for (const book of state.books) makeOption(els.book, book.id, book.name);
-      if (!state.books.length)
-        throw new Error("Books are unavailable for this translation.");
-      state.book =
-        state.books.find((b) => b.id === preferredBook)?.id ||
-        state.books[0].id;
-      els.book.value = state.book;
-      els.book.disabled = false;
-      await loadChapters(preferredChapter);
-    } catch (error) {
-      setStatus(
-        error.name === "AbortError"
-          ? "Book list request timed out."
-          : error.message,
-        "error",
-      );
-    }
+
+  function displayReference(reference) {
+    const [bookId, chapter, verse] = String(reference).split(".");
+    const book = state.books.find((item) => item.id === bookId);
+    const canon = CANON.find(([id]) => id === bookId);
+    return `${book?.name || canon?.[1] || bookId} ${chapter}:${verse}`;
   }
-  async function loadChapters(preferredChapter = null) {
-    els.chapter.disabled = true;
-    state.chapters = [];
-    els.chapter.replaceChildren();
-    setStatus("Loading chapters…", "loading");
-    try {
-      const data = await cachedApi(
-        `/chapters?translation=${encodeURIComponent(state.translation)}&book=${encodeURIComponent(state.book)}`,
-        `chapters:${state.translation}:${state.book}`,
-      );
-      state.chapters = data.chapters || [];
-      els.chapter.replaceChildren();
-      for (const ch of state.chapters)
-        makeOption(
-          els.chapter,
-          ch.number || ch.id,
-          String(ch.number || ch.reference || ch.id),
-        );
-      if (!state.chapters.length)
-        throw new Error("Chapter list is unavailable.");
-      const target = state.chapters.find(
-        (ch) => Number(ch.number) === Number(preferredChapter),
-      );
-      els.chapter.value = target
-        ? target.number || target.id
-        : String(state.chapters[0].number || state.chapters[0].id);
-      els.chapter.disabled = false;
-      setStatus("Choose a book and chapter, or search by reference.");
-      updateNavigation();
-      if (preferredChapter) await loadChapter();
-    } catch (error) {
-      setStatus(
-        error.name === "AbortError"
-          ? "Chapter list request timed out."
-          : error.message,
-        "error",
-      );
-    }
+
+  function makeReaderButton(label, handler) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reader-mode";
+    button.textContent = label;
+    button.addEventListener("click", handler);
+    return button;
   }
-  async function loadChapter() {
-    const selected = state.chapters[els.chapter.selectedIndex];
-    if (!selected) return;
-    const chapterNo = selected.number || Number(els.chapter.value);
-    state.chapter = Number(chapterNo) || 1;
-    setStatus("Loading Scripture…", "loading");
-    try {
-      const data = await jsonRequest(
-        `/chapter?translation=${encodeURIComponent(state.translation)}&book=${encodeURIComponent(state.book)}&chapter=${encodeURIComponent(chapterNo)}`,
-      );
-      data.bookId = state.book;
-      renderChapter(data);
-      setStatus("Scripture loaded from the selected provider.");
-    } catch (error) {
-      const offline = await dbGet(
-        chapterKey(state.translation, state.book, chapterNo),
-      );
-      if (offline?.data) {
-        renderChapter(offline.data);
-        setStatus("Offline reading · this chapter was saved in this browser.");
-        return;
-      }
-      setStatus(
-        error.name === "AbortError"
-          ? "The Bible request timed out. Check your connection and try again."
-          : error.message,
-        "error",
-      );
-    }
-  }
-  function renderResults(items) {
-    els.resultList.replaceChildren();
-    if (!items.length) {
-      const p = document.createElement("p");
-      p.textContent = "No matching verses were returned.";
-      els.resultList.append(p);
-      return;
-    }
-    for (const result of items) {
-      const article = document.createElement("article");
-      article.className = "search-result";
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = result.reference || "Open passage";
-      button.addEventListener("click", () => openReference(result.reference));
-      const text = document.createElement("p");
-      text.textContent = result.text || result.content || "";
-      article.append(button, text);
-      els.resultList.append(article);
-    }
-  }
-  async function openReference(reference) {
-    if (!reference) return;
-    try {
-      setStatus("Looking up passage…", "loading");
-      const data = await jsonRequest(
-        `/verse?translation=${encodeURIComponent(state.translation)}&reference=${encodeURIComponent(reference)}`,
-      );
-      state.book = data.verses?.[0]?.book_id || state.book;
-      state.chapter = data.verses?.[0]?.chapter || state.chapter;
-      state.currentText = (data.verses || []).map((v) => v.text).join(" ");
-      els.title.textContent = data.reference;
-      els.label.textContent = state.translationName;
-      els.copyright.textContent = data.copyright || "";
-      els.text.replaceChildren();
-      const frag = document.createDocumentFragment();
-      for (const verse of data.verses || []) {
-        const p = document.createElement("p");
-        const sup = document.createElement("sup");
-        sup.className = "verse-number";
-        sup.textContent = String(verse.verse);
-        const span = document.createElement("span");
-        span.dataset.verseRef = `${verse.book_id}.${verse.chapter}.${verse.verse}`;
-        span.textContent = verse.text;
-        p.append(sup, span);
-        frag.append(p);
-      }
-      els.text.append(frag);
-      els.reader.hidden = false;
-      els.results.hidden = true;
-      els.loadAudio.hidden = true;
-      els.audio.pause();
-      els.audio.hidden = true;
-      els.audio.removeAttribute("src");
-      els.saveOffline.hidden = true;
-      els.clearOffline.hidden = true;
-      setStatus("Passage loaded from the public-domain KJV fallback.");
-      els.text.querySelectorAll("[data-verse-ref]").forEach((node) => {
-        if (state.saved.highlights[node.dataset.verseRef])
-          node.classList.add("is-highlighted");
-      });
-    } catch (error) {
-      setStatus(
-        error.name === "AbortError"
-          ? "Passage lookup timed out."
-          : error.message,
-        "error",
-      );
-    }
-  }
-  async function searchBible(query = els.query.value.trim()) {
-    if (!query) return;
-    els.query.value = query;
-    setStatus("Searching Scripture…", "loading");
-    els.results.hidden = false;
-    els.reader.hidden = true;
-    try {
-      const data = await jsonRequest(
-        `/search?translation=${encodeURIComponent(state.translation)}&q=${encodeURIComponent(query)}`,
-      );
-      reportFums(
-        data.results?.find((item) => item.fumsToken)?.fumsToken ||
-          data.passages?.find((item) => item.fumsToken)?.fumsToken,
-      );
-      $("#searchCopyright").textContent = data.copyright || "";
-      renderResults(
-        [...(data.results || []), ...(data.passages || [])].map((item) => ({
-          ...item,
-          text:
-            item.text ||
-            new DOMParser().parseFromString(item.content || "", "text/html")
-              .body.textContent ||
-            "",
-        })),
-      );
-      setStatus(`Search complete · ${data.total || 0} results.`);
-    } catch (error) {
-      const refLike =
-        /\d/.test(query) && /\d/.test(query.split(/\s+/).at(-1) || "");
-      if (refLike) {
-        await openReference(query);
-        return;
-      }
-      setStatus(
-        error.name === "AbortError"
-          ? "Search timed out. Please try again."
-          : error.message,
-        "error",
-      );
-    }
-  }
+
   function selectVerse(node) {
-    const ref = node.dataset.verseRef;
-    if (!ref) return;
-    state.selectedVerse = ref;
-    const text = (node.closest("p") || node).textContent
-      .replace(/^\s*\d+\s*/, "")
-      .trim();
+    const reference = node.dataset.verseRef;
+    if (!reference) return;
+    const text = (node.textContent || "").trim();
     els.tools.hidden = false;
     els.savedList.replaceChildren();
     const panel = document.createElement("div");
     panel.className = "selected-verse";
     const title = document.createElement("strong");
-    title.textContent = displayReference(ref);
+    title.textContent = displayReference(reference);
     const quote = document.createElement("blockquote");
     quote.textContent = text;
     const label = document.createElement("label");
     label.htmlFor = "verseNote";
-    label.textContent = "Personal note";
+    label.textContent = "Your note";
     const textarea = document.createElement("textarea");
     textarea.id = "verseNote";
     textarea.maxLength = 2000;
-    textarea.placeholder = "Write a note saved only in this browser…";
-    textarea.value = state.saved.notes[ref] || "";
+    textarea.placeholder = "Write a note for yourself";
+    textarea.value = state.study.notes[reference] || "";
     const actions = document.createElement("div");
     actions.className = "selected-actions";
-    const save = document.createElement("button");
-    save.type = "button";
-    save.className = "reader-mode";
-    save.textContent = "Save note";
-    save.addEventListener("click", () => {
-      state.saved.notes[ref] = textarea.value.trim();
+    const save = makeReaderButton("Save note", () => {
+      state.study.notes[reference] = textarea.value.trim();
       persistStudy();
       renderSaved();
+      setStatus("Note saved.");
     });
-    const bookmark = document.createElement("button");
-    bookmark.type = "button";
-    bookmark.className = "reader-mode";
-    bookmark.textContent = state.saved.bookmarks[ref]
-      ? "Remove bookmark"
-      : "Bookmark";
-    bookmark.addEventListener("click", () => {
-      if (state.saved.bookmarks[ref]) delete state.saved.bookmarks[ref];
-      else
-        state.saved.bookmarks[ref] = {
-          reference: ref,
-          text,
-          translation: state.translationName,
-        };
-      persistStudy();
-      renderSaved();
-      selectVerse(node);
-    });
-    const highlight = document.createElement("button");
-    highlight.type = "button";
-    highlight.className = "reader-mode";
-    highlight.textContent = state.saved.highlights[ref]
-      ? "Remove highlight"
-      : "Highlight";
-    highlight.addEventListener("click", () => {
-      if (state.saved.highlights[ref]) {
-        delete state.saved.highlights[ref];
-        node.classList.remove("is-highlighted");
-      } else {
-        state.saved.highlights[ref] = true;
-        node.classList.add("is-highlighted");
-      }
-      persistStudy();
-      renderSaved();
-      selectVerse(node);
-    });
-    const share = document.createElement("button");
-    share.type = "button";
-    share.className = "reader-mode";
-    share.textContent = "Share verse";
-    share.addEventListener("click", () => shareVerse(ref, text));
+    const bookmark = makeReaderButton(
+      state.study.bookmarks[reference] ? "Remove bookmark" : "Bookmark",
+      () => {
+        if (state.study.bookmarks[reference]) {
+          delete state.study.bookmarks[reference];
+        } else {
+          state.study.bookmarks[reference] = {
+            reference,
+            text,
+            translation:
+              state.translation.englishName || state.translation.name,
+          };
+        }
+        persistStudy();
+        renderSaved();
+        selectVerse(node);
+      },
+    );
+    const highlight = makeReaderButton(
+      state.study.highlights[reference] ? "Remove highlight" : "Highlight",
+      () => {
+        if (state.study.highlights[reference]) {
+          delete state.study.highlights[reference];
+          node.classList.remove("is-highlighted");
+        } else {
+          state.study.highlights[reference] = true;
+          node.classList.add("is-highlighted");
+        }
+        persistStudy();
+        renderSaved();
+        selectVerse(node);
+      },
+    );
+    const share = makeReaderButton("Share verse", () =>
+      shareVerse(reference, text),
+    );
     actions.append(save, bookmark, highlight, share);
     panel.append(title, quote, label, textarea, actions);
     els.savedList.append(panel);
     els.tools.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
+
   function renderSaved() {
-    const entries = Object.entries(state.saved.bookmarks);
-    const notes = Object.entries(state.saved.notes).filter(([, note]) => note);
-    const refs = new Set([
-      ...entries.map(([ref]) => ref),
-      ...notes.map(([ref]) => ref),
+    const bookmarks = Object.entries(state.study.bookmarks);
+    const notes = Object.entries(state.study.notes).filter(([, note]) => note);
+    const references = new Set([
+      ...bookmarks.map(([reference]) => reference),
+      ...notes.map(([reference]) => reference),
     ]);
-    if (!refs.size) {
+    if (!references.size) {
       els.tools.hidden = true;
       return;
     }
     els.tools.hidden = false;
     els.savedList.replaceChildren();
-    for (const ref of refs) {
+    for (const reference of references) {
       const item = document.createElement("article");
       item.className = "saved-item";
       const title = document.createElement("strong");
-      title.textContent = displayReference(ref);
+      title.textContent = displayReference(reference);
       const text = document.createElement("p");
-      text.textContent = state.saved.bookmarks[ref]?.text || "";
+      text.textContent = state.study.bookmarks[reference]?.text || "";
       const note = document.createElement("p");
-      note.textContent = state.saved.notes[ref] || "";
+      note.textContent = state.study.notes[reference] || "";
       item.append(title);
       if (text.textContent) item.append(text);
       if (note.textContent) item.append(note);
-      const open = document.createElement("button");
-      open.type = "button";
-      open.className = "reader-mode";
-      open.textContent = "Open passage";
-      open.addEventListener("click", () => openReference(ref));
+      const open = makeReaderButton("Open", () =>
+        openSavedReference(reference),
+      );
       item.append(open);
       els.savedList.append(item);
     }
   }
-  function displayReference(reference) {
-    const parts = String(reference).split(".");
-    if (parts.length < 3) return String(reference).replaceAll(".", ":");
-    const book = state.books.find((item) => item.id === parts[0]);
-    return `${book?.name || parts[0]} ${parts[1]}:${parts.slice(2).join(":")}`;
-  }
-  async function shareVerse(reference, text) {
-    const readable = displayReference(reference);
-    const url = new URL("bible.html", location.href);
-    url.searchParams.set("ref", readable);
-    const shareData = {
-      title: `${readable} · Holy Bible`,
-      text: `“${text}” — ${readable}`,
-      url: url.href,
-    };
-    try {
-      if (navigator.share) await navigator.share(shareData);
-      else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(`${shareData.text}\n${url.href}`);
-        setStatus("Verse and link copied to clipboard.");
-      }
-    } catch (error) {
-      if (error.name !== "AbortError")
-        setStatus("Sharing was cancelled or unavailable.", "error");
-    }
-  }
-  async function changeChapter(delta) {
-    const index = els.chapter.selectedIndex + delta;
-    if (index >= 0 && index < els.chapter.options.length) {
-      els.chapter.selectedIndex = index;
-      await loadChapter();
-      if (!els.comparison.hidden) await loadComparison();
+
+  async function openSavedReference(reference) {
+    const [bookId, chapter, verse] = String(reference).split(".");
+    const target = state.books.find((book) => book.id === bookId);
+    if (!target) {
+      setStatus("This verse is not available in the selected translation.", "error");
       return;
     }
-    const bookIndex = state.books.findIndex((book) => book.id === state.book);
-    const nextBook = state.books[bookIndex + delta];
-    if (!nextBook) return;
-    state.book = nextBook.id;
-    els.book.value = state.book;
-    await loadChapters(delta > 0 ? 1 : null);
-    if (delta < 0 && state.chapters.length) {
-      els.chapter.selectedIndex = state.chapters.length - 1;
-      await loadChapter();
+    state.book = target;
+    els.book.value = target.id;
+    try {
+      buildChapterSelect(Number(chapter));
+    } catch (error) {
+      setStatus(friendlyMessage(error), "error");
+      return;
+    }
+    await loadChapter({ verse: Number(verse) });
+  }
+
+  async function sharePayload(data) {
+    try {
+      if (navigator.share) {
+        await navigator.share(data);
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(`${data.text}\n${data.url}`);
+        setStatus("Link copied.");
+      } else {
+        setStatus("Sharing is not available on this device.", "error");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        setStatus("Sharing is not available on this device.", "error");
+      }
     }
   }
-  els.nav.addEventListener("submit", async (event) => {
+
+  function shareVerse(reference, text) {
+    const readable = displayReference(reference);
+    const [bookId, chapter, verse] = String(reference).split(".");
+    const url = new URL("bible.html", location.href);
+    url.search = "";
+    url.searchParams.set("translation", state.translation.id);
+    url.searchParams.set("book", bookId);
+    url.searchParams.set("chapter", chapter);
+    url.searchParams.set("verse", verse);
+    return sharePayload({
+      title: `${readable} · Read the Bible`,
+      text: `“${text}” — ${readable}`,
+      url: url.href,
+    });
+  }
+
+  function shareChapter() {
+    if (!state.translation || !state.book) return;
+    const reference = els.title.textContent;
+    const url = new URL("bible.html", location.href);
+    url.search = "";
+    url.searchParams.set("translation", state.translation.id);
+    url.searchParams.set("book", state.book.id);
+    url.searchParams.set("chapter", String(state.chapter));
+    return sharePayload({
+      title: `${reference} · Read the Bible`,
+      text: `${reference} — ${state.currentText.slice(0, 360)}…`,
+      url: url.href,
+    });
+  }
+
+  async function loadDailyVerse() {
+    const translation =
+      state.translations.find((item) => item.id === "BSB") ||
+      state.translations.find((item) => item.id === "AAB") ||
+      state.translations.find((item) => item.language === "eng");
+    if (!translation) return;
+    const day = Math.floor(Date.now() / 86400000);
+    const [book, chapter, verse] = DAILY[day % DAILY.length];
+    try {
+      const data = await getChapter(translation.id, book, chapter);
+      const item = (data.chapter?.content || []).find(
+        (entry) => entry.type === "verse" && Number(entry.number) === verse,
+      );
+      if (!item) return;
+      els.dailyText.textContent = `“${item.text}”`;
+      els.dailyRef.textContent = `${data.book?.name || book} ${chapter}:${verse}`;
+      els.dailyAttr.textContent = translation.englishName || translation.name;
+      els.daily.hidden = false;
+    } catch {
+      /* Today's verse stays hidden if it cannot be loaded. */
+    }
+  }
+
+  async function init() {
+    els.translation.disabled = true;
+    els.read.disabled = true;
+    els.retry.hidden = true;
+    setStatus("Loading…", "loading");
+    try {
+      state.translations = await loadCatalog();
+      buildTranslationSelect();
+      chooseTranslation();
+      updateCompareOptions();
+      els.translation.disabled = false;
+      await loadBooks({ bookId: initial.book, chapter: initial.chapter });
+      await loadChapter({ verse: initial.verse });
+      els.read.disabled = false;
+      renderSaved();
+      loadDailyVerse();
+    } catch (error) {
+      setStatus(friendlyMessage(error), "error");
+      els.compareForm.hidden = true;
+      els.retry.hidden = false;
+    }
+  }
+
+  els.nav.addEventListener("submit", (event) => {
     event.preventDefault();
-    state.translation = els.translation.value;
-    state.translationName =
-      els.translation.selectedOptions[0]?.textContent.split(" · ")[0] ||
-      "Bible";
-    state.audioAvailable =
-      els.translation.selectedOptions[0]?.dataset.audioAvailable === "true";
-    state.book = els.book.value;
-    await loadChapter();
+    loadChapter();
   });
   els.translation.addEventListener("change", async () => {
-    state.translation = els.translation.value;
-    state.translationName =
-      els.translation.selectedOptions[0]?.textContent.split(" · ")[0] ||
-      "Bible";
-    state.audioAvailable =
-      els.translation.selectedOptions[0]?.dataset.audioAvailable === "true";
-    await loadBooks();
-    refreshCompareOptions();
+    const next = state.translations.find(
+      (translation) => translation.id === els.translation.value,
+    );
+    if (!next || next.id === state.translation?.id) return;
+    state.translation = next;
+    els.comparison.hidden = true;
+    updateCompareOptions();
+    const bookId = state.book?.id || null;
+    const chapter = state.chapter;
+    try {
+      await loadBooks({ bookId, chapter });
+      await loadChapter();
+    } catch {
+      /* The status message already explains the problem. */
+    }
   });
   els.book.addEventListener("change", async () => {
-    state.book = els.book.value;
-    await loadChapters();
+    const next = state.books.find((book) => book.id === els.book.value);
+    if (!next) return;
+    state.book = next;
+    try {
+      buildChapterSelect(null);
+      await loadChapter();
+    } catch (error) {
+      setStatus(friendlyMessage(error), "error");
+    }
   });
-  els.chapter.addEventListener("change", updateNavigation);
+  els.chapter.addEventListener("change", () => loadChapter());
   els.search.addEventListener("submit", (event) => {
     event.preventDefault();
-    searchBible();
+    findPassage(els.query.value);
   });
-  els.compareForm?.addEventListener("submit", (event) => {
+  els.compareForm.addEventListener("submit", (event) => {
     event.preventDefault();
     loadComparison();
   });
   els.previous.addEventListener("click", () => changeChapter(-1));
   els.next.addEventListener("click", () => changeChapter(1));
-  els.font.value = String(state.saved.preferences.fontSize || 20);
-  els.fontValue.textContent = `${els.font.value} px`;
-  els.font.addEventListener("input", () => {
-    const size = Number(els.font.value);
-    els.text.style.fontSize = `${size}px`;
-    els.fontValue.textContent = `${size} px`;
-    state.saved.preferences.fontSize = size;
-    persistStudy();
+  els.text.addEventListener("click", (event) => {
+    const node = event.target.closest("[data-verse-ref]");
+    if (node) selectVerse(node);
   });
-  const mode = state.saved.preferences.readerDark === true;
-  $("#main-content").classList.toggle("reader-dark", mode);
-  els.readingMode.setAttribute("aria-pressed", String(mode));
-  els.readingMode.textContent = mode ? "Light reader" : "Dark reader";
+  els.font.addEventListener("input", () =>
+    applyFontSize(Number(els.font.value)),
+  );
+  els.shareChapter.addEventListener("click", shareChapter);
+  els.retry.addEventListener("click", init);
+
+  const dark = state.study.preferences.readerDark === true;
+  $("#main-content").classList.toggle("reader-dark", dark);
+  els.readingMode.setAttribute("aria-pressed", String(dark));
+  els.readingMode.textContent = dark ? "Day mode" : "Night mode";
   els.readingMode.addEventListener("click", () => {
     const active = $("#main-content").classList.toggle("reader-dark");
     els.readingMode.setAttribute("aria-pressed", String(active));
-    els.readingMode.textContent = active ? "Light reader" : "Dark reader";
-    state.saved.preferences.readerDark = active;
+    els.readingMode.textContent = active ? "Day mode" : "Night mode";
+    state.study.preferences.readerDark = active;
     persistStudy();
   });
-  els.text.addEventListener("click", (event) => {
-    const target = event.target.closest("[data-verse-ref]");
-    if (target) selectVerse(target);
-  });
-  els.saveOffline.addEventListener("click", async () => {
-    if (state.translation !== PUBLIC_KJV || !state.current?.offlineAllowed)
-      return;
-    const ok = await dbPut({
-      key: chapterKey(state.translation, state.book, state.chapter),
-      savedAt: Date.now(),
-      data: state.current,
-      offlineAllowed: true,
-    });
-    els.offlineMessage.textContent = ok
-      ? "This KJV chapter is saved on this device for offline reading."
-      : "Offline storage is unavailable in this browser.";
-  });
-  els.clearOffline.addEventListener("click", () => {
-    dbDelete(chapterKey(state.translation, state.book, state.chapter));
-    els.offlineMessage.textContent = "Saved copy removed from this device.";
-  });
-  $("#shareChapter").addEventListener("click", () =>
-    shareVerse(els.title.textContent, state.currentText),
-  );
-  let audioFumsToken = null;
-  els.loadAudio.addEventListener("click", async () => {
-    els.loadAudio.disabled = true;
-    els.loadAudio.textContent = "Loading audio…";
-    try {
-      const data = await jsonRequest(
-        `/audio?translation=${encodeURIComponent(state.translation)}&book=${encodeURIComponent(state.book)}&chapter=${encodeURIComponent(state.chapter)}`,
-      );
-      audioFumsToken = data.fumsToken || null;
-      els.audio.src = new URL(data.streamUrl, API).href;
-      els.audio.hidden = false;
-      els.audio.setAttribute(
-        "aria-label",
-        `${data.reference || els.title.textContent} audio · ${data.copyright || ""}`,
-      );
-      els.audio.load();
-      els.offlineMessage.textContent =
-        data.copyright ||
-        "Audio provided under the selected translation's license.";
-    } catch (error) {
-      setStatus(
-        error.name === "AbortError"
-          ? "Audio request timed out."
-          : error.message,
-        "error",
-      );
-    } finally {
-      els.loadAudio.disabled = false;
-      els.loadAudio.textContent = "Load chapter audio";
-    }
-  });
-  els.audio.addEventListener("play", () => {
-    if (audioFumsToken && typeof window.fums === "function") {
-      window.fums("trackListen", audioFumsToken);
-      audioFumsToken = null;
-    }
-  });
-  window.addEventListener("online", () => {
-    if (navigator.onLine) setStatus("Connection restored.");
-  });
-  window.addEventListener("offline", () =>
-    setStatus(
-      "You are offline. Previously saved KJV chapters remain available on this device.",
-    ),
-  );
-  const initialRef = new URLSearchParams(location.search).get("ref");
-  openDb()
-    .then((db) => {
-      state.db = db;
-      return loadTranslations();
-    })
-    .then(() => {
-      renderSaved();
-      if (initialRef) {
-        els.query.value = initialRef;
-        if (state.translation === PUBLIC_KJV) openReference(initialRef);
-      }
-    });
-  (async () => {
-    try {
-      const data = await jsonRequest("/daily");
-      $("#dailyVerseText").textContent = `“${data.verse.text}”`;
-      $("#dailyVerseReference").textContent = data.verse.reference;
-      $("#dailyVerseAttribution").textContent =
-        `${data.verse.translation} · ${data.verse.copyright}`;
-    } catch {
-      $("#dailyVerseText").textContent =
-        "Today’s Scripture is temporarily unavailable. Please try again later.";
-      $("#dailyVerseReference").textContent = "";
-      $("#dailyVerseAttribution").textContent = "";
-    }
-  })();
+
+  init();
 })();
