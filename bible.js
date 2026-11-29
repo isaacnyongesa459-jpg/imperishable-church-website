@@ -49,6 +49,10 @@
     loadAudio: $("#loadAudio"),
     audio: $("#bibleAudio"),
     offlineMessage: $("#offlineMessage"),
+    compare: $("#compareTranslation"),
+    compareForm: $("#bibleCompare"),
+    comparison: $("#bibleComparison"),
+    comparisonGrid: $("#comparisonGrid"),
   };
 
   function loadStudy() {
@@ -158,6 +162,42 @@
     option.value = value;
     option.textContent = label;
     select.append(option);
+  }
+  function refreshCompareOptions() {
+    if (!els.compare) return;
+    const current = state.translation;
+    els.compare.replaceChildren();
+    const options = [...els.translation.options].filter((option) => option.value !== current);
+    for (const option of options) makeOption(els.compare, option.value, option.textContent);
+    els.compare.disabled = !options.length;
+  }
+  function renderComparison(data, translationName) {
+    if (!els.comparisonGrid || !els.comparison) return;
+    const panel = document.createElement("article");
+    panel.className = "comparison-panel";
+    const heading = document.createElement("h3");
+    heading.textContent = `${translationName} · ${data.reference || `${data.book} ${data.chapter}`}`;
+    panel.append(heading);
+    for (const verse of data.verses || []) {
+      const p = document.createElement("p");
+      const number = document.createElement("sup");
+      number.textContent = String(verse.verse);
+      p.append(number, document.createTextNode(verse.text || ""));
+      panel.append(p);
+    }
+    els.comparisonGrid.replaceChildren(panel);
+    els.comparison.hidden = false;
+  }
+  async function loadComparison() {
+    if (!els.compare?.value || !state.book || !state.chapter) return;
+    setStatus("Loading comparison…", "loading");
+    try {
+      const data = await jsonRequest(`/chapter?translation=${encodeURIComponent(els.compare.value)}&book=${encodeURIComponent(state.book)}&chapter=${encodeURIComponent(state.chapter)}`);
+      renderComparison(data, els.compare.selectedOptions[0]?.textContent || "Comparison translation");
+      setStatus("Chapter comparison loaded.");
+    } catch (error) {
+      setStatus(error.name === "AbortError" ? "Comparison request timed out." : error.message, "error");
+    }
   }
   function reportFums(token) {
     if (token && typeof window.fums === "function") {
@@ -318,7 +358,7 @@
       const list = data.translations || [];
       els.translation.replaceChildren();
       for (const t of list) {
-        const lang = t.language === "Kiswahili" ? "Kiswahili" : "English";
+        const lang = t.language || t.languageCode || "Unknown language";
         makeOption(els.translation, t.id, `${t.name} · ${lang}`);
         els.translation.lastElementChild.dataset.audioAvailable = String(
           Boolean(t.audioBibles?.length),
@@ -338,6 +378,7 @@
       state.audioAvailable = Boolean(preferred.audioBibles?.length);
       els.translation.value = preferred.id;
       els.translation.disabled = false;
+      refreshCompareOptions();
       if (data.warning) setStatus(data.warning, "");
       await loadBooks(
         last?.book && preferred.id === last.translation ? last.book : null,
@@ -504,11 +545,6 @@
   }
   async function openReference(reference) {
     if (!reference) return;
-    if (state.translation !== PUBLIC_KJV) {
-      els.query.value = reference;
-      await searchBible(reference);
-      return;
-    }
     try {
       setStatus("Looking up passage…", "loading");
       const data = await jsonRequest(
@@ -585,7 +621,7 @@
     } catch (error) {
       const refLike =
         /\d/.test(query) && /\d/.test(query.split(/\s+/).at(-1) || "");
-      if (state.translation === PUBLIC_KJV && refLike) {
+      if (refLike) {
         await openReference(query);
         return;
       }
@@ -742,6 +778,7 @@
     if (index >= 0 && index < els.chapter.options.length) {
       els.chapter.selectedIndex = index;
       await loadChapter();
+      if (!els.comparison.hidden) await loadComparison();
       return;
     }
     const bookIndex = state.books.findIndex((book) => book.id === state.book);
@@ -774,6 +811,7 @@
     state.audioAvailable =
       els.translation.selectedOptions[0]?.dataset.audioAvailable === "true";
     await loadBooks();
+    refreshCompareOptions();
   });
   els.book.addEventListener("change", async () => {
     state.book = els.book.value;
@@ -783,6 +821,10 @@
   els.search.addEventListener("submit", (event) => {
     event.preventDefault();
     searchBible();
+  });
+  els.compareForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadComparison();
   });
   els.previous.addEventListener("click", () => changeChapter(-1));
   els.next.addEventListener("click", () => changeChapter(1));

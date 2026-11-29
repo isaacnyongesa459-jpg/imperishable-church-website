@@ -434,3 +434,15 @@
   background: #14221e;
   color: #e8ede8;
 }
+
+.bible-compare{display:flex;align-items:end;gap:14px;margin:18px 0;padding:18px 20px;background:var(--white);border:1px solid var(--line)}
+.bible-compare label{display:grid;gap:7px;flex:1;color:var(--muted);font-size:.75rem;font-weight:700}
+.bible-compare select{min-height:45px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);font:inherit}
+.bible-comparison{margin-top:16px;padding:clamp(20px,4vw,42px);background:var(--white);border:1px solid var(--line);box-shadow:0 8px 30px rgba(20,39,37,.04)}
+.comparison-heading h2{margin:7px 0 20px;font:400 clamp(1.8rem,3vw,2.6rem) var(--serif);color:var(--ink)}
+.comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.comparison-panel{min-width:0;padding:20px;background:var(--paper);border:1px solid var(--line)}
+.comparison-panel h3{margin:0 0 14px;color:var(--bible-green);font:600 1rem var(--sans)}
+.comparison-panel p{margin:0 0 1rem;color:var(--ink);font:400 1.05rem/1.7 var(--serif)}
+.comparison-panel sup{margin-right:.35em;color:var(--bible-gold);font:700 .7em var(--sans)}
+@media(max-width:600px){.bible-compare{align-items:stretch;flex-direction:column}.bible-compare .btn{width:100%}.comparison-grid{grid-template-columns:1fr}.bible-comparison{padding:19px}}

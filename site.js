@@ -48,7 +48,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if(churchDate)churchDate.textContent=new Intl.DateTimeFormat('en-KE',{timeZone:church.timezone,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
   };
-  if(churchClock||churchDate){updateChurchClock();window.setInterval(updateChurchClock,1000);}
+  if(churchClock||churchDate){
+    updateChurchClock();
+    const scheduleClock = () => {
+      const delay = 60000 - (Date.now() % 60000) + 50;
+      window.setTimeout(() => { updateChurchClock(); scheduleClock(); }, delay);
+    };
+    scheduleClock();
+  }
 
   const weather=document.querySelector('[data-church-weather]');
   if(weather){
