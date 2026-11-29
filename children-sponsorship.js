@@ -1,5 +1,5 @@
 (() => {
-  const API = "https://imperishable-church-mpesa-backend-fa2a.onrender.com";
+  const API = window.CHURCH_API_BASE_URL || "";
   const $ = (id) => document.getElementById(id);
   const addPlaceholder = (parent, title, message) => {
     const box = document.createElement("div");

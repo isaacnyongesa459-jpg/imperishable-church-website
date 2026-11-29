@@ -1,14 +1,18 @@
 process.on("uncaughtException", (err) => {
-  console.error("CRASH ERROR (Uncaught Exception):", err);
+  console.error("Fatal uncaught exception:", err?.name || "Error", err?.code || "no error code");
   process.exit(1);
 });
 
 process.on("unhandledRejection", (reason) => {
-  console.error("CRASH ERROR (Unhandled Rejection):", reason);
+  const errorName = reason instanceof Error ? reason.name : typeof reason;
+  const errorCode = reason instanceof Error ? reason.code : undefined;
+  console.error("Fatal unhandled rejection:", errorName, errorCode || "no error code");
   process.exit(1);
 });
 
 const express = require("express");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 const fs = require("node:fs");
 const path = require("node:path");
 const adminViews = require("./admin-views");
@@ -19,11 +23,24 @@ const { createBibleApiRouter } = require("./bible-api");
 const { Pool } = require("pg");
 const crypto = require("crypto");
 const app = express();
+app.set("trust proxy", 1);
 
 const ADMIN_COOKIE_NAME = "__Host-admin_session";
 const ADMIN_SESSION_HOURS = 8;
-const ADMIN_FRONTEND_ORIGIN =
-  "https://imperishable-church-mpesa-backend-fa2a.onrender.com";
+const parsedFrontendBaseUrl = new URL(process.env.FRONTEND_BASE_URL ||
+  "https://isaacnyongesa459-jpg.github.io/imperishable-church-website");
+if (parsedFrontendBaseUrl.protocol !== "https:" || parsedFrontendBaseUrl.username || parsedFrontendBaseUrl.password || parsedFrontendBaseUrl.search || parsedFrontendBaseUrl.hash) {
+  throw new Error("FRONTEND_BASE_URL must be an HTTPS URL without credentials, query, or fragment.");
+}
+const FRONTEND_BASE_URL = parsedFrontendBaseUrl.toString().replace(/\/+$/, "");
+const FRONTEND_ORIGIN = parsedFrontendBaseUrl.origin;
+const extraFrontendOrigins = (process.env.FRONTEND_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean).map((origin) => {
+  let parsed;
+  try { parsed = new URL(origin); } catch { throw new Error("FRONTEND_ORIGINS must contain HTTPS origins only."); }
+  if (parsed.protocol !== "https:" || parsed.origin !== origin) throw new Error("FRONTEND_ORIGINS must contain HTTPS origins only, without paths or wildcards.");
+  return origin;
+});
+const FRONTEND_ORIGINS = new Set([FRONTEND_ORIGIN, ...extraFrontendOrigins]);
 
 const ADMIN_ROLE_MODULES = {
   owner: ["*"],
@@ -230,9 +247,14 @@ function requireAdminApiPermission(req, res, next) {
 }
 
 function requireAdminOrigin(req, res, next) {
-  if (
-    req.get("origin") !== ADMIN_FRONTEND_ORIGIN
-  ) {
+  let allowed = false;
+  try {
+    const origin = new URL(req.get("origin") || "");
+    allowed = origin.protocol === "https:" && origin.origin === `${req.protocol}://${req.get("host")}`;
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) {
     return res.status(403).json({
       success: false,
       message: "Origin not allowed."
@@ -242,51 +264,34 @@ function requireAdminOrigin(req, res, next) {
   next();
 }
 
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
 app.use(express.json({ limit: "100kb", verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 // ========================================
 // CONFIGURATION
 // ========================================
 
-const PORT = process.env.PORT || 3000;
-
-const FRONTEND_ORIGIN =
-  "https://isaacnyongesa459-jpg.github.io";
+const PORT = process.env.PORT || 10000;
 
 const {
-  MPESA_ENV = "sandbox",
+  MPESA_ENVIRONMENT,
+  MPESA_ENV: LEGACY_MPESA_ENV,
   MPESA_SHORTCODE,
   MPESA_TRANSACTION_TYPE = "CustomerPayBillOnline",
   MPESA_CONSUMER_KEY,
   MPESA_CONSUMER_SECRET,
   MPESA_PASSKEY,
   MPESA_ACCOUNT_REFERENCE = "ChurchDon",
+  MPESA_CALLBACK_URL,
   MPESA_CALLBACK_BASE_URL,
   DATABASE_URL
 } = process.env;
-
-const requiredEnv = [
-  "MPESA_SHORTCODE",
-  "MPESA_CONSUMER_KEY",
-  "MPESA_CONSUMER_SECRET",
-  "MPESA_PASSKEY",
-  "DATABASE_URL"
-];
-
-const missingEnv = requiredEnv.filter(
-  (key) => !process.env[key]
-);
-
-if (missingEnv.length > 0) {
-  console.error(
-    "Missing required environment variables:",
-    missingEnv.join(", ")
-  );
-  process.exit(1);
-}
-
-if (!["sandbox", "live"].includes(MPESA_ENV)) {
-  throw new Error("MPESA_ENV must be sandbox or live.");
-}
+if (!DATABASE_URL) throw new Error("DATABASE_URL must be configured.");
+const configuredMpesaEnvironment = (MPESA_ENVIRONMENT || LEGACY_MPESA_ENV || "sandbox").toLowerCase();
+const MPESA_ENV = configuredMpesaEnvironment === "production" ? "live" : configuredMpesaEnvironment;
+if (!["sandbox", "live"].includes(MPESA_ENV)) throw new Error("MPESA_ENVIRONMENT must be sandbox or production.");
 
 const mpesaBaseUrl =
   MPESA_ENV === "live"
@@ -302,57 +307,23 @@ const mpesaBaseUrl =
    DATABASE CONNECTION
 ======================================== */
 
+const databaseSsl = process.env.DATABASE_SSL === "false"
+  ? false
+  : {
+      rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false",
+      ...(process.env.DATABASE_SSL_CA ? { ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, "\n") } : {})
+    };
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: databaseSsl,
+  max: Math.min(10, Math.max(1, Number.parseInt(process.env.DATABASE_POOL_MAX || "4", 10) || 4)),
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  keepAlive: true
 });
 
 pool.on("error", (error) => {
   console.error("Unexpected database error:", error.message);
-});
-
-// ========================================
-// CHURCH PHOTO GALLERY DATABASE
-// ========================================
-
-
-
-pool.query(`
-  CREATE TABLE IF NOT EXISTS church_gallery (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    description TEXT DEFAULT '',
-    image_url TEXT NOT NULL,
-    published BOOLEAN NOT NULL DEFAULT FALSE,
-    cloudinary_public_id TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )
-`)
-.then(() => {
-  console.log("Church gallery table is ready.");
-})
-.catch((error) => {
-  console.error("Church gallery table setup failed:", error.message);
-});
-
-pool.query(`
-  CREATE TABLE IF NOT EXISTS church_gallery (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    description TEXT DEFAULT '',
-    image_url TEXT NOT NULL,
-    published BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )
-`)
-.then(() => {
-  console.log("Church gallery table is ready.");
-})
-.catch((error) => {
-  console.error(
-    "Church gallery table setup failed:",
-    error.message
-  );
 });
 
 // ========================================
@@ -361,36 +332,65 @@ pool.query(`
 
 app.use((req, res, next) => {
   const origin = req.get("origin");
-  const allowedOrigins = [FRONTEND_ORIGIN, ADMIN_FRONTEND_ORIGIN];
-  if (allowedOrigins.includes(origin)) {
+  let sameOriginAdmin = false;
+  if (origin) {
+    try {
+      const parsedOrigin = new URL(origin);
+      sameOriginAdmin = parsedOrigin.origin === `${req.protocol}://${req.get("host")}`;
+    } catch {
+      sameOriginAdmin = false;
+    }
+  }
+  const originAllowed = Boolean(origin && (FRONTEND_ORIGINS.has(origin) || sameOriginAdmin));
+  if (originAllowed) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
   }
 
-  res.setHeader(
-    "Access-Control-Allow-Methods",
-    "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-  );
-
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type"
-  );
-  res.setHeader(
-    "Access-Control-Allow-Credentials",
-    "true"
-  );
-
   if (req.method === "OPTIONS") {
+    if (!originAllowed) return res.sendStatus(403);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     return res.sendStatus(204);
   }
 
   next();
 });
 
+const paymentRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many payment requests. Please wait and try again." }
+});
+const contactRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many messages were submitted. Please wait and try again." }
+});
+const adminLoginRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many login attempts. Try again later." }
+});
+const providerCallbackRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Provider callback limit exceeded." }
+});
+
 // Bible text is fetched from external providers; this router never reads or writes PostgreSQL.
 app.use(createBibleApiRouter());
 
+app.use("/api/admin/login", adminLoginRateLimit);
 app.use("/api/admin", requireAdminApiPermission);
 app.use("/api/admin", (req, res, next) => {
   const audit = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&
@@ -787,7 +787,11 @@ async function initializeDatabase() {
 // ========================================
 
 function normalizePhone(value) {
-  let phone = String(value || "").replace(/\D/g, "");
+  const raw = String(value || "").trim();
+  if (!/^\+?[0-9][0-9\s()-]*$/.test(raw)) {
+    throw new Error("Enter a valid Kenyan mobile number, such as 0712345678.");
+  }
+  let phone = raw.replace(/\D/g, "");
 
   if (phone.startsWith("0")) {
     phone = "254" + phone.slice(1);
@@ -834,34 +838,41 @@ function getTimestamp() {
 }
 
 function getCallbackUrl() {
-  if (!MPESA_CALLBACK_BASE_URL) {
+  const configured = MPESA_CALLBACK_URL || MPESA_CALLBACK_BASE_URL || process.env.RENDER_EXTERNAL_URL;
+  if (!configured) {
     throw new Error("M-PESA callback URL is not configured.");
   }
 
   let parsedUrl;
   try {
-    parsedUrl = new URL(MPESA_CALLBACK_BASE_URL);
+    parsedUrl = new URL(configured);
   } catch {
     throw new Error("The configured M-PESA callback URL is invalid.");
   }
 
-  if (
-    parsedUrl.protocol !== "https:" ||
-    parsedUrl.pathname !== "/" ||
-    parsedUrl.search ||
-    parsedUrl.hash ||
-    parsedUrl.username ||
-    parsedUrl.password
-  ) {
+  if (parsedUrl.protocol !== "https:" || parsedUrl.search || parsedUrl.hash || parsedUrl.username || parsedUrl.password) {
     throw new Error(
-      "The callback base URL must be an HTTPS base URL without a path."
+      "The callback URL must use HTTPS and contain no query or credentials."
     );
   }
 
-  return `${parsedUrl.origin}/api/mpesa/callback`;
+  if (MPESA_CALLBACK_URL && parsedUrl.pathname !== "/api/mpesa/callback") {
+    throw new Error("MPESA_CALLBACK_URL must end in /api/mpesa/callback.");
+  }
+  if (!MPESA_CALLBACK_URL && parsedUrl.pathname !== "/") {
+    throw new Error("The legacy M-PESA callback base URL must not include a path.");
+  }
+  return MPESA_CALLBACK_URL ? parsedUrl.toString() : `${parsedUrl.origin}/api/mpesa/callback`;
 }
 
 async function getAccessToken() {
+  const missing = ["MPESA_SHORTCODE", "MPESA_CONSUMER_KEY", "MPESA_CONSUMER_SECRET", "MPESA_PASSKEY"]
+    .filter((name) => !process.env[name]);
+  if (missing.length) {
+    const error = new Error("M-PESA is not configured on the server.");
+    error.status = 503;
+    throw error;
+  }
   const credentials = Buffer.from(
     `${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`
   ).toString("base64");
@@ -871,7 +882,8 @@ async function getAccessToken() {
     {
       headers: {
         Authorization: `Basic ${credentials}`
-      }
+      },
+      signal: AbortSignal.timeout(10000)
     }
   );
 
@@ -890,6 +902,30 @@ async function getAccessToken() {
 
   return data.access_token;
 }
+
+async function queryMpesaCheckout(checkoutRequestId) {
+  const accessToken = await getAccessToken();
+  const timestamp = getTimestamp();
+  const password = Buffer.from(`${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`).toString("base64");
+  const response = await fetch(`${mpesaBaseUrl}/mpesa/stkpushquery/v1/query`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: MPESA_SHORTCODE,
+      Password: password,
+      Timestamp: timestamp,
+      CheckoutRequestID: checkoutRequestId
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+  const result = await response.json();
+  if (!response.ok || String(result.ResponseCode) !== "0" || result.ResultCode === undefined) {
+    const error = new Error("Safaricom could not verify this M-PESA transaction yet.");
+    error.status = 503;
+    throw error;
+  }
+  return result;
+}
 // ========================================
 // HOME AND HEALTH
 // ========================================
@@ -901,6 +937,7 @@ app.get("/", (req, res) => {
 });
 
 app.get("/api/health", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     await pool.query("SELECT 1");
 
@@ -922,7 +959,7 @@ app.get("/api/health", async (req, res) => {
 // M-PESA STK PUSH
 // ========================================
 
-app.post("/api/donations/mpesa", async (req, res) => {
+app.post("/api/donations/mpesa", paymentRateLimit, async (req, res) => {
   try {
     const callbackUrl = getCallbackUrl();
     const phone = normalizePhone(req.body?.phone);
@@ -967,7 +1004,8 @@ app.post("/api/donations/mpesa", async (req, res) => {
           CallBackURL: callbackUrl,
           AccountReference: MPESA_ACCOUNT_REFERENCE,
           TransactionDesc: "Church donation"
-        })
+        }),
+        signal: AbortSignal.timeout(15000)
       }
     );
 
@@ -1016,8 +1054,8 @@ app.post("/api/donations/mpesa", async (req, res) => {
   } catch (error) {
     console.error("Donation request error:", error.message);
 
-    return res.status(400).json({
-      error: error.message || "Could not start the donation."
+    return res.status(error.status || (error.message?.startsWith("Enter a valid") ? 400 : 502)).json({
+      error: error.status ? error.message : (error.message?.startsWith("Enter a valid") ? error.message : "Could not start the donation. If you received a payment prompt, please check its status before retrying.")
     });
   }
 });
@@ -1026,12 +1064,17 @@ app.post("/api/donations/mpesa", async (req, res) => {
 // PAYPAL LIVE DONATIONS WITH SERVER-SIDE CURRENCY CONVERSION
 // ========================================
 const SUPPORTED_CURRENCIES = ["KES", "USD", "INR"];
-const PAYPAL_ENV = process.env.PAYPAL_ENV === "live" ? "live" : "sandbox";
+const configuredPayPalMode = String(process.env.PAYPAL_MODE || process.env.PAYPAL_ENV || "sandbox").toLowerCase();
+if (!["sandbox", "live", "production"].includes(configuredPayPalMode)) {
+  throw new Error("PAYPAL_MODE must be sandbox or production.");
+}
+const PAYPAL_ENV = configuredPayPalMode === "production" ? "live" : configuredPayPalMode;
 const PAYPAL_API_BASE = PAYPAL_ENV === "live"
   ? "https://api-m.paypal.com"
   : "https://api-m.sandbox.paypal.com";
 const PAYPAL_CURRENCY = "USD";
 const PAYPAL_MAX_USD = 10000;
+const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID || "";
 const FRANKFURTER_BASE_URL = "https://api.frankfurter.dev/v2/rate";
 const FRANKFURTER_CACHE_MS = 15 * 60 * 1000;
 const frankfurterCache = new Map();
@@ -1050,7 +1093,8 @@ async function getPayPalAccessToken() {
   const response = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
     method: "POST",
     headers: { Authorization: `Basic ${credentials}`, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body: "grant_type=client_credentials"
+    body: "grant_type=client_credentials",
+    signal: AbortSignal.timeout(10000)
   });
   const payload = await response.json();
   if (!response.ok || !payload.access_token) {
@@ -1093,7 +1137,10 @@ async function getFrankfurterRate(base, quote) {
   const key = rateKey(base, quote);
   const cached = frankfurterCache.get(key);
   if (cached && Date.now() - cached.cachedAt < FRANKFURTER_CACHE_MS) return cached;
-  const response = await fetch(`${FRANKFURTER_BASE_URL}/${base}/${quote}`, { headers: { Accept: "application/json" } });
+  const response = await fetch(`${FRANKFURTER_BASE_URL}/${base}/${quote}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000)
+  });
   const payload = await response.json();
   const rate = Number(payload?.rate);
   if (!response.ok || !Number.isFinite(rate) || rate <= 0 || payload?.base !== base || payload?.quote !== quote) {
@@ -1141,7 +1188,7 @@ app.get("/api/donations/paypal/config", async (_req, res) => {
   }
 });
 
-app.post("/api/donations/paypal/create-order", async (req, res) => {
+app.post("/api/donations/paypal/create-order", paymentRateLimit, async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
@@ -1154,7 +1201,8 @@ app.post("/api/donations/paypal/create-order", async (req, res) => {
     const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation", "PayPal-Request-Id": crypto.randomUUID() },
-      body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ reference_id: "church-donation", description: "Imperishable Crown Outreach Baptist Church donation", custom_id: "church-donation", amount: { currency_code: "USD", value: amountUsd.toFixed(2) } }], application_context: { brand_name: "Imperishable Crown Outreach Baptist Church", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW", return_url: `${FRONTEND_ORIGIN}/imperishable-church-website/donate.html`, cancel_url: `${FRONTEND_ORIGIN}/imperishable-church-website/donate.html` } })
+      body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ reference_id: "church-donation", description: "Imperishable Crown Outreach Baptist Church donation", custom_id: "church-donation", amount: { currency_code: "USD", value: amountUsd.toFixed(2) } }], application_context: { brand_name: "Imperishable Crown Outreach Baptist Church", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW", return_url: `${FRONTEND_BASE_URL}/donate.html`, cancel_url: `${FRONTEND_BASE_URL}/donate.html` } }),
+      signal: AbortSignal.timeout(15000)
     });
     const payload = await response.json();
     if (!response.ok || !payload.id) {
@@ -1175,7 +1223,7 @@ app.post("/api/donations/paypal/create-order", async (req, res) => {
   }
 });
 
-app.post("/api/donations/paypal/capture-order", async (req, res) => {
+app.post("/api/donations/paypal/capture-order", paymentRateLimit, async (req, res) => {
   try {
     const orderId = String(req.body?.orderId || "").trim();
     if (!/^[A-Z0-9-]{5,100}$/i.test(orderId)) return res.status(400).json({ error: "A valid PayPal order is required." });
@@ -1184,16 +1232,29 @@ app.post("/api/donations/paypal/capture-order", async (req, res) => {
     const donation = record.rows[0];
     if (donation.status === "completed") return res.json({ status: "completed", orderId, captureId: donation.capture_id, originalAmount: Number(donation.original_amount), originalCurrency: donation.original_currency, amountUsd: Number(donation.amount_usd), amountKes: Number(donation.amount_kes), currency: donation.currency });
     const token = await getPayPalAccessToken();
-    const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" } });
+    const captureRequestId = crypto.createHash("sha256").update(`church-donation-capture:${orderId}`).digest("hex").slice(0, 32);
+    const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation", "PayPal-Request-Id": captureRequestId },
+      signal: AbortSignal.timeout(15000)
+    });
     const payload = await response.json();
     const capture = payload.purchase_units?.[0]?.payments?.captures?.[0];
     const capturedAmount = Number(capture?.amount?.value);
     const successful = response.ok && payload.status === "COMPLETED" && capture?.status === "COMPLETED" && capture?.amount?.currency_code === donation.currency && capturedAmount === Number(donation.amount_usd);
-    const status = successful ? "completed" : response.ok && payload.status === "PAYER_ACTION_REQUIRED" ? "pending" : "failed";
-    await pool.query(`UPDATE paypal_donations SET status=$1, paypal_status=$2, capture_id=COALESCE($3,capture_id), updated_at=NOW() WHERE order_id=$4`, [status, payload.status || capture?.status || "UNKNOWN", capture?.id || null, orderId]);
+    const status = successful ? "completed" : "pending";
+    if (successful) {
+      await pool.query(`UPDATE paypal_donations SET status='completed', paypal_status=$1, capture_id=COALESCE($2,capture_id), updated_at=NOW() WHERE order_id=$3 AND status='pending' AND (capture_id IS NULL OR capture_id=$2)`, [payload.status || capture?.status || "COMPLETED", capture?.id || null, orderId]);
+    } else {
+      await pool.query(`UPDATE paypal_donations SET paypal_status=$1, updated_at=NOW() WHERE order_id=$2 AND status='pending'`, [payload.status || capture?.status || "UNKNOWN", orderId]);
+    }
     if (!successful) {
       const providerStatus = payload.status || capture?.status || "NOT_CONFIRMED";
-      return res.status(status === "pending" ? 202 : 402).json({ status, providerStatus, message: status === "pending" ? "PayPal payment is still processing." : `PayPal returned ${providerStatus}. No donation was recorded.` });
+      return res.status(202).json({ status, providerStatus, message: "PayPal has not yet provided a verified completed capture. The donation remains pending and can be checked again." });
+    }
+    const persisted = await pool.query("SELECT status,capture_id FROM paypal_donations WHERE order_id=$1", [orderId]);
+    if (persisted.rows[0]?.status !== "completed" || persisted.rows[0]?.capture_id !== capture?.id) {
+      return res.status(202).json({ status: "pending", message: "The PayPal capture is being reconciled. Please check the donation status again." });
     }
     return res.json({ status, orderId, captureId: capture.id, originalAmount: Number(donation.original_amount), originalCurrency: donation.original_currency, amountUsd: Number(donation.amount_usd), amountKes: Number(donation.amount_kes), currency: donation.currency, message: "Your donation has been confirmed. Thank you for giving." });
   } catch (error) {
@@ -1202,12 +1263,71 @@ app.post("/api/donations/paypal/capture-order", async (req, res) => {
   }
 });
 
+app.post("/api/donations/paypal/webhook", providerCallbackRateLimit, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!PAYPAL_WEBHOOK_ID) return res.status(503).json({ error: "PayPal webhook verification is not configured." });
+  const headers = {
+    auth_algo: req.get("paypal-auth-algo"),
+    cert_url: req.get("paypal-cert-url"),
+    transmission_id: req.get("paypal-transmission-id"),
+    transmission_sig: req.get("paypal-transmission-sig"),
+    transmission_time: req.get("paypal-transmission-time")
+  };
+  if (Object.values(headers).some((value) => !value) || !req.body || typeof req.body !== "object") {
+    return res.status(400).json({ error: "Invalid PayPal webhook request." });
+  }
+  try {
+    const token = await getPayPalAccessToken();
+    const verificationResponse = await fetch(`${PAYPAL_API_BASE}/v1/notifications/verify-webhook-signature`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...headers, webhook_id: PAYPAL_WEBHOOK_ID, webhook_event: req.body }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const verification = await verificationResponse.json();
+    if (!verificationResponse.ok || verification.verification_status !== "SUCCESS") {
+      console.error("PayPal webhook signature verification was rejected.");
+      return res.status(400).json({ error: "PayPal webhook signature could not be verified." });
+    }
+
+    if (req.body.event_type !== "PAYMENT.CAPTURE.COMPLETED") {
+      return res.json({ received: true });
+    }
+    const capture = req.body.resource || {};
+    const orderId = String(capture.supplementary_data?.related_ids?.order_id || "");
+    const captureId = String(capture.id || "");
+    const amount = Number(capture.amount?.value);
+    const currency = String(capture.amount?.currency_code || "").toUpperCase();
+    if (!orderId || !captureId || !Number.isFinite(amount) || currency !== "USD" || capture.status !== "COMPLETED") {
+      console.error("Verified PayPal completion webhook did not contain a usable capture.");
+      return res.json({ received: true });
+    }
+    const updated = await pool.query(
+      `UPDATE paypal_donations SET status='completed', paypal_status='COMPLETED',
+          capture_id=COALESCE(capture_id,$1), updated_at=NOW()
+       WHERE order_id=$2 AND status='pending' AND currency=$3 AND amount_usd=$4
+         AND (capture_id IS NULL OR capture_id=$1)`,
+      [captureId, orderId, currency, amount]
+    );
+    if (!updated.rowCount) {
+      const existing = await pool.query("SELECT status,capture_id FROM paypal_donations WHERE order_id=$1", [orderId]);
+      if (existing.rows[0]?.status !== "completed" || existing.rows[0]?.capture_id !== captureId) {
+        console.error("Verified PayPal capture did not match a pending donation record; no donation total was changed.");
+      }
+    }
+    return res.json({ received: true });
+  } catch (error) {
+    console.error("PayPal webhook processing failed:", error.message);
+    return res.status(error.status || 503).json({ error: "PayPal webhook processing is temporarily unavailable." });
+  }
+});
+
 // Historical Paystack records are retained in the database for preservation, but Paystack is no longer an active payment integration.
 
 // M-PESA CALLBACK
 // ========================================
 
-app.post("/api/mpesa/callback", async (req, res) => {
+app.post("/api/mpesa/callback", providerCallbackRateLimit, async (req, res) => {
   const callback = req.body?.Body?.stkCallback;
 
   if (!callback?.CheckoutRequestID) {
@@ -1218,35 +1338,63 @@ app.post("/api/mpesa/callback", async (req, res) => {
   }
 
   try {
-    const success = Number(callback.ResultCode) === 0;
+    const pendingRecord = await pool.query(
+      "SELECT status FROM donations WHERE checkout_request_id=$1",
+      [callback.CheckoutRequestID]
+    );
+    if (!pendingRecord.rowCount) {
+      console.error("M-PESA callback received for an unknown checkout request.");
+      return res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+    }
+    if (pendingRecord.rows[0].status !== "pending") {
+      return res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+    }
+    const providerResult = await queryMpesaCheckout(callback.CheckoutRequestID);
+    const resultCode = Number(callback.ResultCode);
+    const verifiedResultCode = Number(providerResult.ResultCode);
+    if (!Number.isFinite(resultCode) || !Number.isFinite(verifiedResultCode) || resultCode !== verifiedResultCode) {
+      console.error("M-PESA callback did not match the provider-verified checkout status.");
+      return res.status(503).json({ ResultCode: 1, ResultDesc: "Transaction verification is pending." });
+    }
+    const success = verifiedResultCode === 0;
     const items = callback.CallbackMetadata?.Item || [];
 
     const metadata = Object.fromEntries(
       items.map((item) => [item.Name, item.Value])
     );
 
-    const update = await pool.query(
-      `UPDATE donations
-       SET status = $1,
-           mpesa_receipt_number =
-             COALESCE($2, mpesa_receipt_number),
-           result_desc = $3,
-           updated_at = NOW()
-       WHERE checkout_request_id = $4`,
-      [
-        success ? "completed" : "failed",
-        metadata.MpesaReceiptNumber
-          ? String(metadata.MpesaReceiptNumber)
-          : null,
-        callback.ResultDesc || null,
-        callback.CheckoutRequestID
-      ]
-    );
+    let update;
+    if (success) {
+      const amount = Number(metadata.Amount);
+      const receipt = typeof metadata.MpesaReceiptNumber === "string" ? metadata.MpesaReceiptNumber.trim() : "";
+      let phone = "";
+      try { phone = normalizePhone(metadata.PhoneNumber); } catch {}
+      if (!Number.isSafeInteger(amount) || amount < 1 || !receipt || !phone) {
+        console.error("Successful M-PESA callback did not contain required transaction metadata.");
+        return res.status(400).json({ ResultCode: 1, ResultDesc: "Transaction metadata is incomplete." });
+      }
+      update = await pool.query(
+        `UPDATE donations SET status='completed', mpesa_receipt_number=$1,
+             result_desc=$2, updated_at=NOW()
+         WHERE checkout_request_id=$3 AND status='pending' AND amount=$4 AND phone=$5`,
+        [receipt, callback.ResultDesc || null, callback.CheckoutRequestID, amount, phone]
+      );
+    } else {
+      update = await pool.query(
+        `UPDATE donations SET status='failed', result_desc=$1, updated_at=NOW()
+         WHERE checkout_request_id=$2 AND status='pending'`,
+        [callback.ResultDesc || providerResult.ResultDesc || "Payment was not completed.", callback.CheckoutRequestID]
+      );
+    }
 
     if (update.rowCount === 0) {
-      console.error(
-        "Callback received for an unknown checkout request."
-      );
+      const existing = await pool.query("SELECT status FROM donations WHERE checkout_request_id=$1", [callback.CheckoutRequestID]);
+      if (!existing.rowCount) console.error("M-PESA callback received for an unknown checkout request.");
+      else if (existing.rows[0].status === (success ? "completed" : "failed")) {
+        return res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+      } else {
+        console.error("M-PESA callback metadata did not match the pending transaction; record left unchanged.");
+      }
     }
 
     return res.json({
@@ -1273,6 +1421,7 @@ app.post("/api/mpesa/callback", async (req, res) => {
 app.get(
   "/api/donations/status/:checkoutRequestId",
   async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     try {
       const result = await pool.query(
         `SELECT status, amount, mpesa_receipt_number, result_desc
@@ -1500,7 +1649,7 @@ app.get("/api/home", async (req, res) => {
 // CONTACT FORM / PRAYER REQUESTS
 // ========================================
 
-app.post("/api/contact", async (req, res) => {
+app.post("/api/contact", contactRateLimit, async (req, res) => {
   try {
     const name = String(req.body?.name || "").trim();
     const email = String(req.body?.email || "")
@@ -3773,12 +3922,47 @@ app.get(
 // START SERVER
 // ========================================
 
+let httpServer;
+let shuttingDown = false;
+
+app.use((req, res) => res.status(404).json({ success: false, error: "Not found." }));
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+  console.error("Unhandled request error:", error.code || error.name || "Error");
+  return res.status(status).json({
+    success: false,
+    error: status < 500 ? error.message : "The request could not be completed."
+  });
+});
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; closing the HTTP server and PostgreSQL pool.`);
+  const forceExit = setTimeout(() => {
+    console.error("Graceful shutdown timed out; closing remaining connections.");
+    httpServer?.closeAllConnections?.();
+    process.exit(1);
+  }, 15000);
+  forceExit.unref();
+  if (httpServer) {
+    await new Promise((resolve) => httpServer.close(resolve));
+  }
+  await pool.end().catch((error) => console.error("Database pool shutdown failed:", error.message));
+  clearTimeout(forceExit);
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
 async function startServer() {
   try {
     await initializeDatabase();
     await initializeChildrenSponsors(pool);
 
-    app.listen(PORT, "0.0.0.0", () => {
+    httpServer = app.listen(PORT, "0.0.0.0", () => {
       console.log(
         `Church backend listening on port ${PORT}`
       );

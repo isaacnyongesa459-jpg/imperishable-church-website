@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const paintTheme=()=>{const dark=document.documentElement.dataset.theme==='dark';themeButton.textContent=dark?'☀ Light':'◐ Theme';themeButton.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');};
   themeButton.addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('imperishable-theme',next);}catch{}paintTheme();});
   const header=document.querySelector('.header-inner'); if(header){header.append(themeButton);paintTheme();}
-  document.querySelectorAll('.main-nav a[href^="https://imperishable-church-mpesa-backend-fa2a.onrender.com/admin/login"]').forEach(a=>{const u=new URL(a.href);u.searchParams.set('theme',document.documentElement.dataset.theme);a.href=u.toString();});
+  document.querySelectorAll('.main-nav a[data-church-admin-link]').forEach(a=>{const u=new URL(a.href);u.searchParams.set('theme',document.documentElement.dataset.theme);a.href=u.toString();});
 
   const toggle = document.querySelector('.menu-toggle');
   const nav = document.querySelector('#mainNav');
@@ -107,12 +107,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const message=form.querySelector('#message').value.trim();
     const submit=form.querySelector('[type="submit"]'); if(submit) submit.disabled=true;
     try {
-      const response=await fetch('https://imperishable-church-mpesa-backend-fa2a.onrender.com/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,subject,message})});
+      const response=await fetch(`${window.CHURCH_API_BASE_URL}/api/contact`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,subject,message})});
       const result=await response.json(); if(!response.ok) throw new Error(result.error||'Could not send your message.');
       form.reset(); const toast=document.querySelector('#siteToast'); if(toast){toast.textContent=result.message||'Your message was sent.';toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),4500);}
     } catch(error) { const toast=document.querySelector('#siteToast'); if(toast){toast.textContent=error.message||'Could not send your message.';toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),5000);} }
     finally { if(submit) submit.disabled=false; }
   });
+
+  const announcements=document.querySelector('#publicAnnouncements');
+  if(announcements){
+    fetch(`${window.CHURCH_API_BASE_URL}/api/announcements`,{headers:{Accept:'application/json'},cache:'no-store'})
+      .then(response=>{if(!response.ok)throw new Error('Announcements unavailable');return response.json();})
+      .then(data=>{
+        const items=Array.isArray(data.announcements)?data.announcements:[];
+        if(!items.length){announcements.replaceChildren(Object.assign(document.createElement('p'),{textContent:'There are no new announcements right now. Please check back soon.'}));return;}
+        announcements.replaceChildren(...items.map(item=>{
+          const card=document.createElement('article');card.className='card';
+          const title=document.createElement('h3');title.textContent=item.title||'Church announcement';
+          const body=document.createElement('p');body.textContent=item.body||'';
+          const date=document.createElement('small');date.textContent=item.created_at?new Intl.DateTimeFormat('en-KE',{dateStyle:'medium'}).format(new Date(item.created_at)):'';
+          card.append(title,body,date);return card;
+        }));
+      })
+      .catch(()=>{announcements.replaceChildren(Object.assign(document.createElement('p'),{textContent:'Announcements could not be loaded right now. Please contact the church for details.'}));});
+  }
 
   if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
     window.addEventListener('load', () => {

@@ -351,7 +351,7 @@
     ].join("\n");
 
     try {
-      const response = await fetch("https://imperishable-church-mpesa-backend-fa2a.onrender.com/api/contact", {
+      const response = await fetch(`${window.CHURCH_API_BASE_URL}/api/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, subject: "Visit time request", message }),

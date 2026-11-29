@@ -1,7 +1,6 @@
 (() => {
   "use strict";
-  const API =
-    "https://imperishable-church-mpesa-backend-fa2a.onrender.com/api/bible";
+  const API = `${window.CHURCH_API_BASE_URL || ""}/api/bible`;
   const PUBLIC_KJV = "fallback-kjv";
   const DB_NAME = "imperishable-bible-local";
   const DB_VERSION = 1;

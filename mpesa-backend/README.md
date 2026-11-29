@@ -21,25 +21,31 @@ This Node.js backend starts M-PESA STK Push payments through Safaricom Daraja, c
 - `GET /api/donations/paypal/config` — returns the public PayPal client ID, environment, and current currency-rate set.
 - `POST /api/donations/paypal/create-order` — validates the original KES/USD/INR amount, converts it server-side to USD, and creates a PayPal order.
 - `POST /api/donations/paypal/capture-order` — captures and verifies the approved PayPal order before marking it completed.
+- `POST /api/donations/paypal/webhook` — verifies PayPal's webhook signature and reconciles completed captures idempotently.
 
 ## Required environment variables
 
-- `MPESA_ENV`
+- `DATABASE_URL` — the new Render PostgreSQL connection string. Prefer Render's internal database URL.
+- `MPESA_ENVIRONMENT` (`sandbox` or `production`)
 - `MPESA_SHORTCODE`
 - `MPESA_TRANSACTION_TYPE`
 - `MPESA_CONSUMER_KEY`
 - `MPESA_CONSUMER_SECRET`
 - `MPESA_PASSKEY`
-- `MPESA_CALLBACK_BASE_URL`
-- `DATABASE_URL`
+- `MPESA_CALLBACK_URL` — full HTTPS URL ending in `/api/mpesa/callback`; on Render, blank also uses `RENDER_EXTERNAL_URL`.
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and a unique `ADMIN_SESSION_SECRET` (at least 32 characters) for administrator access.
 
 Optional:
 
-- `PAYPAL_ENV` (`sandbox` for testing; `live` for production)
-- `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` (PayPal app credentials; keep both in Render only)
+- `PAYPAL_MODE` (`sandbox` for testing; `production` for live payments)
+- `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` (keep both in Render only)
+- `PAYPAL_WEBHOOK_ID` (signature-verified `PAYMENT.CAPTURE.COMPLETED` reconciliation)
 - `MPESA_ACCOUNT_REFERENCE`
+- `DATABASE_SSL` (enabled by default), `DATABASE_SSL_REJECT_UNAUTHORIZED` (certificate verification enabled by default), `DATABASE_SSL_CA` (optional trusted CA PEM), and `DATABASE_POOL_MAX` (defaults to 4)
+- `FRONTEND_BASE_URL` (defaults to the current GitHub Pages project site) and `FRONTEND_ORIGINS` (comma-separated extra origins; do not use `*` for authenticated endpoints)
 
 Configure actual values privately in Render Environment settings. Frankfurter is used as the public reference-rate source; no Frankfurter secret is required. Never commit credentials, database URLs, or `.env` files to GitHub.
+Only `DATABASE_URL` is required for the service to start. M-Pesa, PayPal, administrator, Cloudinary, and Bible-provider credentials are required only for their respective features; unconfigured payment endpoints return an unavailable response rather than inventing credentials.
 
 ## Deployment
 
@@ -47,7 +53,23 @@ The backend is intended to run as a Render Web Service using:
 
 - Root directory: `mpesa-backend`
 - Build command: `npm install`
-- Start command: `npm start`
+- Start command: `node server.js`
+- Health check path: `/api/health`
+- Instance: Free (as selected in the new Render account)
+
+The repository-root `render.yaml` mirrors these service settings and uses `sync: false` for secret values; it does not create or alter a PostgreSQL database. The application binds to Render's `PORT` (or 10000 locally), waits for its idempotent schema initializer, and closes HTTP/database connections on `SIGTERM`/`SIGINT`. PostgreSQL startup/migrations have not been tested against the target database from this workspace.
+
+A newly provisioned Render database is separate and starts without the old service's records; this project does not copy data automatically. Keep the old database and service unchanged while exporting a backup, reviewing it, restoring into the new target (preferably an empty database), and verifying record counts and application reads before changing the frontend origin. Do not point the new service at the old database unless that is an explicitly reviewed migration plan.
+
+The static site is hosted separately. `api-config.js` is the single place where its backend origin is set. Replace its old-service URL with the new Render Web Service HTTPS origin after Render assigns that hostname, then publish the static-site change. Until that manual cutover, the public site continues to call the old hostname; this change does not modify or stop the old service.
+
+### Free-tier storage warning
+
+Render Free PostgreSQL is temporary and expires after 30 days; free web services can also sleep when idle and do not guarantee uninterrupted availability. Do not use this setup as the church's long-term system of record. Before storing or migrating operational records, choose a persistent paid PostgreSQL plan or another managed PostgreSQL provider with documented backups, retention, access controls, and recovery. Keep independent encrypted backups and test restores. A free web service does not make the database persistent.
+
+### Existing database backup import
+
+`scripts/import-postgres-backup.sh <backup-file>` imports plain SQL or a `pg_dump` custom-format archive/directory into the database supplied by `DATABASE_URL`. It deliberately does not use `--clean`, `DROP`, or overwrite commands. Importing into a database that already contains records can still cause conflicts or duplicate data; back up the target first and preferably restore to a separate empty database for review. This script has not been run because no backup or database credentials were supplied.
 
 M-PESA accepts KES only. PayPal Live settles in USD; donors may select KES, USD, or INR and the backend converts the selected amount using the cached Frankfurter rate immediately before creating the PayPal order. The selected amount, original currency, USD payment amount, KES reporting amount, provider, transaction reference, exchange-rate date, and verified status are stored. All displayed conversions are clearly labeled indicative reference rates.
 
@@ -55,7 +77,7 @@ M-PESA accepts KES only. PayPal Live settles in USD; donors may select KES, USD,
 
 The frontend must send API requests to the deployed backend's public HTTPS URL. A GitHub Pages website cannot run this Node.js backend itself.
 
-Historical `paystack_donations` rows are retained so existing records are not deleted, but Paystack routes, frontend controls, webhooks, environment variables, and active totals have been removed. The secret is used only by the server; donations count only after the backend verifies the PayPal capture status, amount, and currency or receives a verified Daraja callback.
+Historical `paystack_donations` rows are retained so existing records are not deleted, but Paystack routes, frontend controls, webhooks, environment variables, and active totals have been removed. Secrets are server-side only. M-Pesa callback status is independently queried from Safaricom and correlated to the pending record's amount and phone. PayPal captures are verified server-side; webhook events are accepted only after PayPal's signature-verification endpoint succeeds and the amount/currency match the pending order.
 
 
 ## Administrator dashboard
