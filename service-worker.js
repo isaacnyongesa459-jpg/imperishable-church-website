@@ -1,4 +1,4 @@
-const CACHE_NAME = "imperishable-church-v18";
+const CACHE_NAME = "imperishable-church-v19";
 const START_PAGE = "./index.html";
 const PRECACHE_FILES = ["./", "./index.html", "./about.html", "./services.html", "./leadership.html", "./children-sponsorship.html", "./children-sponsorship.css", "./children-sponsorship.js", "./events.html", "./donate.html", "./contact.html", "./bible.html", "./bible.css", "./bible.js", "./contact-booking.css", "./contact-booking.js", "./scroll-typewriter.css", "./scroll-typewriter.js", "./church-weather.css", "./site.css", "./site.js", "./donate.js", "./manifest.json", "./app-icon-192.png", "./app-icon-512.png", "./church-logo-mark.png", "./11.jpg", "./2.jpg"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE_FILES)).then(() => self.skipWaiting())));

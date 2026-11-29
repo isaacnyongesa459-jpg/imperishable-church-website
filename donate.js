@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // BACKEND CONFIGURATION
     // ========================================
 
-    const API_BASE_URL = "https://imperishable-church-mpesa-backend-fa2a.onrender.com";
+    const API_BASE_URL = "https://imperishable-church-backend.onrender.com";
 
     const backendConfigured =
         !API_BASE_URL.includes("YOUR-RENDER-SERVICE");
