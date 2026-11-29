@@ -106,6 +106,61 @@
     ["1PE", 5, 7],
     ["JOS", 1, 9],
   ];
+  const EXPLORER_LANGUAGES = [
+    { id: "swh_bib", words: ["kiswahili", "swahili", "kwa kiswahili"] },
+    { id: "kik_bib", words: ["gikuyu", "kikuyu", "kikuyu"] },
+    { id: "luo_bib", words: ["dholuo", "luo", "dhog luo"] },
+    { id: "spy_wbt", words: ["kalenjin", "sabaot"] },
+    { id: "BSB", words: ["english", "kiingereza", "in english"] },
+  ];
+  const LOCAL_BOOK_ALIASES = {
+    Mathayo: "MAT",
+    Yohana: "JHN",
+    Mwanzo: "GEN",
+    Zaburi: "PSA",
+    Warumi: "ROM",
+    Waebrania: "HEB",
+    Yakobo: "JAS",
+    Matendo: "ACT",
+  };
+  const EXPLORER_TOPICS = [
+    {
+      id: "prayer",
+      words: ["prayer", "pray", "praying", "maombi", "kuomba"],
+      label: "prayer",
+      refs: [["MAT", 7, 7], ["PHP", 4, 6], ["1TH", 5, 17], ["JAS", 5, 16]],
+    },
+    {
+      id: "faith",
+      words: ["faith", "believe", "trusting god", "imani", "kuamini"],
+      label: "faith",
+      refs: [["HEB", 11, 1], ["ROM", 10, 17], ["PRO", 3, 5], ["2CO", 5, 7]],
+    },
+    {
+      id: "hope",
+      words: ["hope", "difficult times", "hard times", "tumaini", "shida"],
+      label: "hope",
+      refs: [["ROM", 15, 13], ["JER", 29, 11], ["PSA", 42, 5], ["ISA", 41, 10]],
+    },
+    {
+      id: "love",
+      words: ["love", "loving", "upendo", "mapenzi"],
+      label: "love",
+      refs: [["1CO", 13, 4], ["JHN", 3, 16], ["1JN", 4, 8], ["MAT", 22, 37]],
+    },
+    {
+      id: "forgiveness",
+      words: ["forgiveness", "forgive", "forgiving", "msamaha", "kusamehe"],
+      label: "forgiveness",
+      refs: [["MAT", 6, 14], ["EPH", 4, 32], ["COL", 3, 13], ["1JN", 1, 9]],
+    },
+    {
+      id: "salvation",
+      words: ["salvation", "saved", "save me", "wokovu", "kuokoka"],
+      label: "salvation",
+      refs: [["JHN", 3, 16], ["ROM", 10, 9], ["EPH", 2, 8], ["ACT", 4, 12]],
+    },
+  ];
   const $ = (selector) => document.querySelector(selector);
   const chapterCache = new Map();
 
@@ -117,6 +172,10 @@
     chapter: 1,
     current: null,
     currentText: "",
+    explorer: {
+      lastReference: null,
+      lastTopic: null,
+    },
     study: loadStudy(),
   };
 
@@ -151,6 +210,9 @@
     dailyText: $("#dailyVerseText"),
     dailyRef: $("#dailyVerseReference"),
     dailyAttr: $("#dailyVerseAttribution"),
+    explorer: $("#scriptureExplorer"),
+    explorerQuery: $("#explorerQuery"),
+    explorerConversation: $("#explorerConversation"),
   };
 
   const params = new URLSearchParams(location.search);
@@ -1022,6 +1084,184 @@
     });
   }
 
+  function explorerLanguage(query) {
+    const lower = String(query || "").toLowerCase();
+    const match = EXPLORER_LANGUAGES.find((language) =>
+      language.words.some((word) => lower.includes(word)),
+    );
+    return match?.id || state.translation?.id || "BSB";
+  }
+
+  function explorerReference(query) {
+    const text = String(query || "").replace(/[\n?!.]+/g, " ").replace(/\s+/g, " ").trim();
+    const books = [...CANON]
+      .flatMap(([id, name, aliases]) => [[id, name], ...aliases.map((alias) => [id, alias])])
+      .sort((a, b) => b[1].length - a[1].length);
+    for (const [id, label] of books) {
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const match = text.match(new RegExp(`(?:^|\\s)(${escaped})\\s+(\\d{1,3})(?:\\s*:\\s*(\\d{1,3})(?:\\s*[-–]\\s*(\\d{1,3}))?)?`, "i"));
+      if (match) {
+        return {
+          book: { id, name: CANON.find(([canonId]) => canonId === id)?.[1] || label },
+          chapter: Number(match[2]),
+          verseStart: match[3] ? Number(match[3]) : null,
+          verseEnd: match[4] ? Number(match[4]) : match[3] ? Number(match[3]) : null,
+        };
+      }
+    }
+    const local = text.match(/\b(Mathayo|Yohana|Mwanzo|Zaburi|Warumi|Waebrania|Yakobo|Matendo)\s+(\d{1,3})(?:\s*:\s*(\d{1,3}))?/i);
+    if (local) {
+      const id = LOCAL_BOOK_ALIASES[Object.keys(LOCAL_BOOK_ALIASES).find((key) => key.toLowerCase() === local[1].toLowerCase())];
+      return { book: { id, name: CANON.find(([canonId]) => canonId === id)?.[1] || local[1] }, chapter: Number(local[2]), verseStart: local[3] ? Number(local[3]) : null, verseEnd: local[3] ? Number(local[3]) : null };
+    }
+    return null;
+  }
+
+  function explorerTopic(query) {
+    const lower = String(query || "").toLowerCase();
+    return EXPLORER_TOPICS.find((topic) => topic.words.some((word) => lower.includes(word))) || null;
+  }
+
+  function explorerIntent(query) {
+    const lower = String(query || "").toLowerCase();
+    return {
+      asksForExplanation: /explain|meaning|teach|what does|maana|nifafanulie|inafundisha/.test(lower),
+      asksForRelated: /related|similar|more verses|other verses|mistari mingine|mistari inayohusiana/.test(lower),
+    };
+  }
+
+  function explorerMessage(kind, content, options = {}) {
+    const message = document.createElement("div");
+    message.className = `explorer-message ${kind}`;
+    if (options.title) {
+      const title = document.createElement("strong");
+      title.textContent = options.title;
+      message.append(title);
+    }
+    if (content) message.append(document.createTextNode(content));
+    if (options.card) message.append(options.card);
+    if (options.actions?.length) {
+      const actions = document.createElement("div");
+      actions.className = "explorer-actions";
+      for (const action of options.actions) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "explorer-action";
+        button.textContent = action.label;
+        button.addEventListener("click", action.handler);
+        actions.append(button);
+      }
+      message.append(actions);
+    }
+    els.explorerConversation.append(message);
+    els.explorerConversation.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function explorerPassageCard(data, reference) {
+    const card = document.createElement("div");
+    card.className = "explorer-passage-card";
+    const verses = (data.chapter?.content || []).filter((item) => item.type === "verse");
+    const selected = reference.verseStart
+      ? verses.filter((item) => Number(item.number) >= reference.verseStart && Number(item.number) <= (reference.verseEnd || reference.verseStart))
+      : verses.slice(0, 4);
+    const paragraph = document.createElement("p");
+    paragraph.textContent = selected.map((item) => `${item.number} ${item.text || ""}`).join(" ");
+    card.append(paragraph);
+    return card;
+  }
+
+  function explorerReferenceLabel(reference) {
+    const canon = CANON.find(([id]) => id === reference.book.id);
+    return `${canon?.[1] || reference.book.name} ${reference.chapter}${reference.verseStart ? `:${reference.verseStart}${reference.verseEnd && reference.verseEnd !== reference.verseStart ? `–${reference.verseEnd}` : ""}` : ""}`;
+  }
+
+  function explorerTopicActions(topic) {
+    return topic.refs.map(([book, chapter, verse]) => ({
+      label: `${CANON.find(([id]) => id === book)?.[1] || book} ${chapter}:${verse}`,
+      handler: () => exploreScripture(`${CANON.find(([id]) => id === book)?.[1] || book} ${chapter}:${verse}`),
+    }));
+  }
+
+  async function openExplorerReference(reference, requestedTranslation, intent) {
+    const translation = state.translations.find((item) => item.id === requestedTranslation) || state.translation;
+    if (!translation) {
+      explorerMessage("assistant", "The Bible is still loading. Please try again in a moment.", { title: "Please wait" });
+      return;
+    }
+    const previousTranslationId = state.translation?.id;
+    state.translation = translation;
+    els.translation.value = translation.id;
+    updateCompareOptions();
+    const currentBook = state.books.find((book) => book.id === reference.book.id);
+    if (!currentBook || translation.id !== previousTranslationId) {
+      await loadBooks({ bookId: reference.book.id, chapter: reference.chapter });
+    }
+    const target = state.books.find((book) => book.id === reference.book.id);
+    if (!target) {
+      explorerMessage("assistant", `${reference.book.name} is not available in ${translation.englishName || translation.name}. Choose another passage or language.`, { title: "That book is unavailable" });
+      return;
+    }
+    state.book = target;
+    els.book.value = target.id;
+    buildChapterSelect(reference.chapter);
+    if (Number(els.chapter.value) !== Number(reference.chapter)) {
+      explorerMessage("assistant", `${target.name} does not have chapter ${reference.chapter} in this translation.`, { title: "Chapter unavailable" });
+      return;
+    }
+    await loadChapter({ verse: reference.verseStart });
+    state.explorer.lastReference = reference;
+    const label = explorerReferenceLabel(reference);
+    const translationName = translation.englishName || translation.name;
+    let explanation = `I opened ${label} in ${translationName}. The full chapter is available in the reader below.`;
+    if (intent.asksForExplanation) {
+      explanation += " This Scripture Explorer does not generate explanations, but it can show the passage and related Bible references without inventing Scripture.";
+    }
+    explorerMessage("assistant", explanation, {
+      title: "Passage found",
+      card: explorerPassageCard(state.current, reference),
+      actions: [
+        { label: "Read the full chapter", handler: () => els.reader.scrollIntoView({ behavior: "smooth", block: "start" }) },
+        { label: "Related verses", handler: () => exploreScripture(`Related verses about ${state.explorer.lastTopic || "this passage"}`) },
+      ],
+    });
+  }
+
+  async function exploreScripture(query) {
+    const clean = String(query || "").trim();
+    if (!clean) return;
+    explorerMessage("user", clean);
+    const intent = explorerIntent(clean);
+    const reference = explorerReference(clean);
+    const requestedTranslation = explorerLanguage(clean);
+    const topic = explorerTopic(clean);
+    if (reference) {
+      setStatus("Opening your passage…", "loading");
+      try {
+        await openExplorerReference(reference, requestedTranslation, intent);
+      } catch (error) {
+        explorerMessage("assistant", friendlyMessage(error), { title: "Unable to open that passage" });
+      }
+      return;
+    }
+    if (topic) {
+      state.explorer.lastTopic = topic.label;
+      const related = topic.refs.map(([book, chapter, verse]) => `${CANON.find(([id]) => id === book)?.[1] || book} ${chapter}:${verse}`).join(", ");
+      explorerMessage("assistant", `Here are passages about ${topic.label}: ${related}. Select one to open it in ${state.translation?.englishName || state.translation?.name || "your selected translation"}.`, { title: "Related Scriptures", actions: explorerTopicActions(topic) });
+      if (intent.asksForExplanation) {
+        explorerMessage("assistant", "This site can retrieve and compare actual Bible passages, but it does not provide generated theological explanations. You can open any reference above and read the full chapter below.", { title: "About this search" });
+      }
+      return;
+    }
+    if (intent.asksForRelated && state.explorer.lastTopic) {
+      const savedTopic = EXPLORER_TOPICS.find((item) => item.id === state.explorer.lastTopic || item.label === state.explorer.lastTopic);
+      if (savedTopic) {
+        explorerMessage("assistant", `Here are more passages about ${savedTopic.label}.`, { title: "Related Scriptures", actions: explorerTopicActions(savedTopic) });
+        return;
+      }
+    }
+    explorerMessage("assistant", "Try a Bible reference such as John 3:16, add a language such as ‘in Kiswahili’, or search a theme such as prayer, faith, hope, love, forgiveness or salvation. This reader does not generate explanations, but it will always show the actual Scripture text returned by the selected translation.", { title: "Search Scripture" });
+  }
+
   async function loadDailyVerse() {
     const translation =
       state.translations.find((item) => item.id === "BSB") ||
@@ -1071,6 +1311,18 @@
   els.nav.addEventListener("submit", (event) => {
     event.preventDefault();
     loadChapter();
+  });
+  els.explorer.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = els.explorerQuery.value;
+    els.explorerQuery.value = "";
+    exploreScripture(query);
+  });
+  document.querySelectorAll("[data-explorer-example]").forEach((button) => {
+    button.addEventListener("click", () => {
+      els.explorerQuery.value = button.dataset.explorerExample || "";
+      els.explorerQuery.focus();
+    });
   });
   els.translation.addEventListener("change", async () => {
     const next = state.translations.find(

@@ -27,25 +27,51 @@
       <div class="container">
         <span class="eyebrow">God's Word</span>
         <h1 class="display">Read the <em>Bible</em></h1>
-        <p>Choose a translation, then a book and chapter. Your place is saved so you can continue reading later.</p>
+        <p>Find a passage naturally, read it in a supported language, and explore related Scriptures.</p>
       </div>
     </section>
 
     <section class="container bible-workspace" aria-label="Bible reader">
-      <form class="bible-toolbar" id="bibleNavigation" autocomplete="off">
-        <label for="translationSelect">Translation
-          <select id="translationSelect" name="translation"></select>
-        </label>
-        <label for="bookSelect">Book
-          <select id="bookSelect" name="book" disabled></select>
-        </label>
-        <label for="chapterSelect">Chapter
-          <select id="chapterSelect" name="chapter" disabled></select>
-        </label>
-        <button class="btn btn-green" id="openChapter" type="submit">Read</button>
-      </form>
+      <section class="scripture-explorer" aria-labelledby="explorerTitle">
+        <div class="explorer-heading">
+          <span class="eyebrow">Scripture Explorer</span>
+          <h2 id="explorerTitle">What would you like to read?</h2>
+          <p>Ask for a Bible reference, language, or theme. The passage below always comes from the selected Bible text.</p>
+        </div>
+        <form class="explorer-form" id="scriptureExplorer" role="search" autocomplete="off">
+          <label class="visually-hidden" for="explorerQuery">Find a passage or Bible theme</label>
+          <textarea id="explorerQuery" rows="3" maxlength="240" placeholder="Matthew 7:7 in Kiswahili&#10;John 3:16 in Dholuo&#10;Bible verses about prayer" required></textarea>
+          <div class="explorer-form-footer">
+            <span class="explorer-hint">Try a reference, language, or theme.</span>
+            <button class="btn btn-green explorer-submit" type="submit"><span>Explore Scripture</span><span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+        <div class="explorer-examples" aria-label="Example searches">
+          <button type="button" data-explorer-example="Matthew 7:7 in Kiswahili">Matthew 7:7 in Kiswahili</button>
+          <button type="button" data-explorer-example="John 3:16 in Dholuo">John 3:16 in Dholuo</button>
+          <button type="button" data-explorer-example="Bible verses about prayer">Verses about prayer</button>
+          <button type="button" data-explorer-example="Verses about hope">Verses about hope</button>
+        </div>
+        <div class="explorer-conversation" id="explorerConversation" aria-live="polite" aria-label="Scripture Explorer conversation"></div>
+      </section>
 
-      <div class="bible-find-row">
+      <details class="direct-reader-controls">
+        <summary>Choose a book and chapter directly</summary>
+
+        <form class="bible-toolbar" id="bibleNavigation" autocomplete="off">
+          <label for="translationSelect">Translation
+            <select id="translationSelect" name="translation"></select>
+          </label>
+          <label for="bookSelect">Book
+            <select id="bookSelect" name="book" disabled></select>
+          </label>
+          <label for="chapterSelect">Chapter
+            <select id="chapterSelect" name="chapter" disabled></select>
+          </label>
+          <button class="btn btn-green" id="openChapter" type="submit">Read</button>
+        </form>
+
+        <div class="bible-find-row">
         <form class="bible-search" id="bibleSearch" role="search">
           <label for="searchQuery">Find a passage</label>
           <div class="bible-search-row">
@@ -60,7 +86,8 @@
             <button class="btn btn-green" id="compareChapter" type="submit">Compare</button>
           </div>
         </form>
-      </div>
+        </div>
+      </details>
 
       <p class="bible-status" id="bibleStatus" role="status" aria-live="polite"></p>
       <button class="reader-mode bible-retry" id="bibleRetry" type="button" hidden>Try again</button>
