@@ -33,6 +33,43 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.querySelectorAll('[data-year]').forEach(el=>el.textContent=new Intl.DateTimeFormat('en-KE',{timeZone:church.timezone,year:'numeric'}).format(new Date()));
 
+  const motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const revealTargets=[
+    ['main > section:not(.hero):not(.bible-intro)', null],
+    ['.page-hero .container, .page-intro, .section-head, .quote, .cta-inner', null],
+    ['.split > *', 'split'],
+    ['.split-banner-copy, .split-banner > img', 'split-banner'],
+    ['.cards > .card, .people > .person, .beliefs > .belief, .giving-grid > *, .footer-grid > div', 'stagger'],
+    ['.gallery > img, .photo-frame img, .schedule, .contact-panel, .contact-form, .bible-reader, .scripture-explorer', null]
+  ];
+  const setupScrollReveals=()=>{
+    if(motionQuery.matches||!('IntersectionObserver' in window)) return;
+    document.documentElement.classList.add('motion-ready');
+    const targets=[];
+    revealTargets.forEach(([selector,group])=>document.querySelectorAll(selector).forEach((element)=>{
+      if(element.closest('footer')&&!element.matches('.footer-grid > div')) return;
+      if(element.classList.contains('reveal')) return;
+      element.classList.add('reveal');
+      if(group==='split') element.dataset.reveal=element.matches(':first-child')?'left':'right';
+      if(group==='split-banner') element.dataset.reveal=element.matches('img')?'right':'left';
+      if(group==='stagger'){
+        const index=[...element.parentElement.children].indexOf(element)%4;
+        if(index) element.dataset.revealDelay=String(index);
+      }
+      targets.push(element);
+    }));
+    const observer=new IntersectionObserver((entries)=>entries.forEach((entry)=>{
+      if(!entry.isIntersecting) return;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
+    }),{threshold:.12,rootMargin:'0px 0px -8% 0px'});
+    targets.forEach((element)=>observer.observe(element));
+  };
+  setupScrollReveals();
+  const onMotionChange=()=>{if(motionQuery.matches){document.documentElement.classList.remove('motion-ready');document.querySelectorAll('.reveal').forEach((element)=>element.classList.add('is-visible'));}};
+  if(typeof motionQuery.addEventListener==='function') motionQuery.addEventListener('change',onMotionChange);
+  else if(typeof motionQuery.addListener==='function') motionQuery.addListener(onMotionChange);
+
   const churchClock=document.querySelector('[data-church-clock]');
   const churchClockValue=churchClock?.querySelector('[data-clock-value]');
   const churchClockPeriod=churchClock?.querySelector('[data-clock-period]');
