@@ -83,6 +83,12 @@ body {
 .splash-button.secondary:hover, .splash-button.secondary:focus-visible { background: rgba(255,255,255,.12); }
 .splash-note { margin-top: 38px; color: rgba(255,255,255,.62); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
 
+html.motion-ready .reveal { opacity: 0; transform: translateY(18px); transition: opacity .65s ease, transform .65s ease; }
+html.motion-ready .reveal.is-visible { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  html.motion-ready .reveal { opacity: 1; transform: none; transition: none; }
+}
+
 @media (max-width: 600px) {
   .splash { padding: 24px 0; }
   .splash-content { padding: 22px 0; }

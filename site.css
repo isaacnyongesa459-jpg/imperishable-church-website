@@ -52,6 +52,6 @@
 @media(min-width:761px) and (max-width:1120px){.main-nav{gap:8px}.main-nav a{font-size:.68rem}.header-cta,.theme-toggle{display:none}}
 
 /* The church site follows the portfolio's calm reveal system. The html gate keeps content visible if JavaScript fails. */
-html.motion-ready .reveal{opacity:0;transform:translateY(18px);transition:opacity .65s ease,transform .65s ease}
-html.motion-ready .reveal.is-visible{opacity:1;transform:translateY(0)}
+html.motion-ready .reveal{opacity:0;transform:translateY(18px);transition:opacity .65s ease var(--reveal-delay,0ms),transform .65s ease var(--reveal-delay,0ms);will-change:opacity,transform}
+html.motion-ready .reveal.is-visible{opacity:1;transform:translateY(0);will-change:auto}
 @media(prefers-reduced-motion:reduce){html.motion-ready .reveal{opacity:1;transform:none;transition:none}}
