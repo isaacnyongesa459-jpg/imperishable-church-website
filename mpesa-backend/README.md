@@ -99,3 +99,11 @@ The repository-root `_config.yml` excludes `mpesa-backend/admin-pages` and `mpes
 
 ## Holy Bible reader
 The Bible reader is part of the public static site and does not use this backend. `bible.html`, `bible.css`, and `bible.js` call the keyless [HelloAO Free Use Bible API](https://bible.helloao.org/docs/) directly from the browser, so no Bible route, API key, environment variable, or Render setting is needed. The catalog is limited to editions the API actually returns in English, Kiswahili, Gikuyu, Dholuo, and Kalenjin; Luhya/Bukusu is not offered because no such edition was available. Notes, bookmarks, highlights, and reading preferences are stored in the browser only. No scripture content is written to PostgreSQL.
+
+## Church assistant
+
+The public website includes a floating church assistant on every public page. `POST /api/church-assistant` accepts a `message` string from 2 to 500 characters, applies an in-memory rate limit of 20 requests per IP per 10 minutes, and returns only verified church information or a cautious fallback. The endpoint uses the optional server-side `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_CHAT_MODEL` settings when configured; no AI credential is sent to GitHub Pages. If the provider is unavailable or no key is configured, the endpoint falls back to verified answers and directs unknown questions to the church team.
+
+Administrators with the existing Settings permission can manage the assistant knowledge base from `/admin/admin-settings.html`. The editor uses the protected endpoints `GET/POST /api/admin/assistant-knowledge`, `PUT/DELETE /api/admin/assistant-knowledge/:id`. Startup creates the additive `church_assistant_knowledge` table idempotently in the existing PostgreSQL database. Never put private member, payment, or pastoral-care records into this public-answer knowledge base.
+
+For production, add `OPENAI_API_KEY` and optionally `OPENAI_BASE_URL` and `OPENAI_CHAT_MODEL` to the Render backend environment. If the key is omitted, the verified fallback mode remains functional. After deployment, confirm the backend URL in `church-assistant.js` matches the deployed HTTPS origin, then test the public assistant and the authenticated Settings editor.
