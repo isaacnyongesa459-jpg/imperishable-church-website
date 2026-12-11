@@ -114,6 +114,9 @@ body::before {
 @media (max-width:760px) {
   .modern-assistant-trigger { right:14px; bottom:14px; min-height:49px; padding:0 14px; }
   .modern-assistant-panel { right:14px; bottom:75px; width:calc(100vw - 28px); max-height:calc(100vh - 105px); }
+  .site-header .main-nav { background:#0c1028 !important; color:#f8f5ff !important; }
+  .site-header .main-nav a { color:#f8f5ff !important; border-bottom-color:rgba(255,255,255,.16) !important; }
+  .site-header .main-nav a:hover, .site-header .main-nav a[aria-current=page] { color:#e4c47f !important; }
   .hero::after, .page-hero::after { opacity:.45; }
 }
 @media (prefers-reduced-motion: reduce) {

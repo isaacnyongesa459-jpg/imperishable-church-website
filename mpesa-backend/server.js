@@ -304,55 +304,14 @@ const mpesaBaseUrl =
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
+  max: 10
 });
 
 pool.on("error", (error) => {
   console.error("Unexpected database error:", error.message);
-});
-
-// ========================================
-// CHURCH PHOTO GALLERY DATABASE
-// ========================================
-
-
-
-pool.query(`
-  CREATE TABLE IF NOT EXISTS church_gallery (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    description TEXT DEFAULT '',
-    image_url TEXT NOT NULL,
-    published BOOLEAN NOT NULL DEFAULT FALSE,
-    cloudinary_public_id TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )
-`)
-.then(() => {
-  console.log("Church gallery table is ready.");
-})
-.catch((error) => {
-  console.error("Church gallery table setup failed:", error.message);
-});
-
-pool.query(`
-  CREATE TABLE IF NOT EXISTS church_gallery (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    description TEXT DEFAULT '',
-    image_url TEXT NOT NULL,
-    published BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )
-`)
-.then(() => {
-  console.log("Church gallery table is ready.");
-})
-.catch((error) => {
-  console.error(
-    "Church gallery table setup failed:",
-    error.message
-  );
 });
 
 // ========================================
@@ -906,7 +865,7 @@ app.get("/", (req, res) => {
   });
 });
 
-app.get("/api/health", async (req, res) => {
+app.get(["/health", "/api/health"], async (req, res) => {
   try {
     await pool.query("SELECT 1");
 

@@ -83,7 +83,12 @@
     return match?.answer || 'I do not have a verified answer for that yet. Please contact the church team at +254 723 542 142 or imperishablec@gmail.com, and they will be glad to help.';
   };
   const askBackend = async (question) => {
-    const response = await fetch(`${BACKEND_URL}/api/church-assistant`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: question, page: location.pathname }) });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    let response;
+    try {
+      response = await fetch(`${BACKEND_URL}/api/church-assistant`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: question, page: location.pathname }), signal: controller.signal });
+    } finally { window.clearTimeout(timeout); }
     if (!response.ok) throw new Error('Assistant unavailable');
     const data = await response.json();
     if (!data.answer) throw new Error('No assistant answer');
