@@ -122,3 +122,86 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
 }
+
+/* Targeted mobile navigation repair: preserve the existing design while keeping every control readable and usable. */
+@media (max-width:760px) {
+  .site-header .header-inner {
+    min-height:64px;
+    gap:8px;
+  }
+  .site-header .brand {
+    flex:1 1 auto;
+    min-width:0;
+    gap:8px;
+  }
+  .site-header .brand-text {
+    min-width:0;
+  }
+  .site-header .brand-text strong,
+  .site-header .brand-text small {
+    display:block;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .site-header .brand-text strong { font-size:.9rem; }
+  .site-header .brand-text small { font-size:.5rem; }
+  .site-header .menu-toggle,
+  .site-header .theme-toggle {
+    position:relative;
+    z-index:40;
+    flex:0 0 auto;
+    display:grid;
+    place-items:center;
+    min-width:40px;
+    width:40px;
+    height:40px;
+    padding:0;
+    line-height:1;
+  }
+  .site-header .theme-toggle {
+    width:auto;
+    min-width:56px;
+    padding:0 8px;
+    font-size:.68rem;
+  }
+  .site-header .main-nav {
+    top:100%;
+    max-height:min(430px, calc(100dvh - 74px));
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:6px 14px 10px;
+    background:#0c1028 !important;
+    color:#fff !important;
+  }
+  .site-header .main-nav a,
+  .site-header .main-nav a:visited {
+    display:flex;
+    align-items:center;
+    min-height:40px;
+    padding:9px 4px;
+    color:#fff !important;
+    opacity:1;
+    border-bottom:1px solid rgba(255,255,255,.18) !important;
+  }
+  .site-header .main-nav a:hover,
+  .site-header .main-nav a:focus-visible,
+  .site-header .main-nav a[aria-current="page"] {
+    color:#f0c96f !important;
+  }
+}
+@media (max-width:360px) {
+  .site-header .brand-text strong { font-size:.82rem; }
+  .site-header .theme-toggle {
+    min-width:40px;
+    width:40px;
+    padding:0;
+    overflow:hidden;
+    font-size:0;
+  }
+  .site-header .theme-toggle::after {
+    content:'◐';
+    font-size:1rem;
+  }
+}
