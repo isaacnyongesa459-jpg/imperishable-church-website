@@ -22,7 +22,7 @@ const app = express();
 const ADMIN_COOKIE_NAME = "__Host-admin_session";
 const ADMIN_SESSION_HOURS = 8;
 const ADMIN_FRONTEND_ORIGIN =
-  "https://imperishable-church-mpesa-backend-fa2a.onrender.com";
+  "https://imperishable-church-backend.onrender.com";
 
 const ADMIN_ROLE_MODULES = {
   owner: ["*"],

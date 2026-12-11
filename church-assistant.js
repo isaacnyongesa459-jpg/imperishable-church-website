@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const BACKEND_URL = 'https://imperishable-church-mpesa-backend-fa2a.onrender.com';
+  const BACKEND_URL = 'https://imperishable-church-backend.onrender.com';
   const fallbackAnswers = [
     { keys: ['located', 'location', 'address', 'where'], answer: 'Imperishable Crown Bible Baptist Church is in Kitale, Kenya, opposite Maramu Primary School, Kwanza. <a href="contact.html">View contact and directions</a>.' },
     { keys: ['service', 'sunday', 'worship', 'time'], answer: 'Sunday worship is at 8:00 AM and 10:30 AM. We also gather for prayer on Wednesday at 6:00 PM and Bible study on Friday at 7:00 PM. <a href="services.html">See all gatherings</a>.' },
