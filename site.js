@@ -18,19 +18,37 @@ document.addEventListener('DOMContentLoaded', () => {
   const themeButton=document.createElement('button');
   themeButton.type='button'; themeButton.className='theme-toggle'; themeButton.setAttribute('aria-label','Switch to dark mode');
   const paintTheme=()=>{const dark=document.documentElement.dataset.theme==='dark';themeButton.textContent=dark?'☀ Light':'◐ Theme';themeButton.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');};
-  const header=document.querySelector('.header-inner'); if(header){header.append(themeButton);paintTheme();}
+  const header=document.querySelector('.header-inner');
+  const toggle = document.querySelector('.menu-toggle');
+  const nav = document.querySelector('#mainNav');
+  if(header){
+    const actions=document.createElement('div');
+    actions.className='header-actions';
+    if(toggle) actions.append(toggle);
+    actions.append(themeButton);
+    header.append(actions);
+    paintTheme();
+  }
   themeButton.addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('imperishable-theme',next);}catch{}paintTheme();});
   document.querySelectorAll('.main-nav a[href^="https://imperishable-church-backend.onrender.com/admin/login"]').forEach(a=>{const u=new URL(a.href);u.searchParams.set('theme',document.documentElement.dataset.theme);a.href=u.toString();});
 
-  const toggle = document.querySelector('.menu-toggle');
-  const nav = document.querySelector('#mainNav');
-  const closeMenu = () => { if (!toggle || !nav) return; nav.classList.remove('is-open'); toggle.setAttribute('aria-expanded','false'); toggle.setAttribute('aria-label','Open navigation menu'); toggle.textContent='☰'; document.body.classList.remove('menu-open'); };
+  const setMenuState = open => {
+    if (!toggle || !nav) return;
+    nav.classList.toggle('is-open',open);
+    nav.setAttribute('aria-hidden',String(!open && window.innerWidth<=760));
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');
+    toggle.textContent=open?'×':'☰';
+    document.body.classList.toggle('menu-open',open);
+  };
+  const closeMenu = () => setMenuState(false);
   if (toggle && nav) {
-    toggle.addEventListener('click', () => { const open=nav.classList.toggle('is-open'); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu'); toggle.textContent=open?'×':'☰'; document.body.classList.toggle('menu-open',open); if(open) nav.querySelector('a')?.focus(); });
+    nav.setAttribute('aria-hidden',window.innerWidth<=760?'true':'false');
+    toggle.addEventListener('click', () => { const open=!nav.classList.contains('is-open'); setMenuState(open); if(open) nav.querySelector('a')?.focus(); });
     nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
     document.addEventListener('click',e=>{if(nav.classList.contains('is-open')&&!nav.contains(e.target)&&!toggle.contains(e.target))closeMenu();});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.contains('is-open')){closeMenu();toggle.focus();}});
-    window.addEventListener('resize',()=>{if(window.innerWidth>760)closeMenu();});
+    window.addEventListener('resize',()=>{if(window.innerWidth>760){closeMenu();nav.setAttribute('aria-hidden','false');}else if(!nav.classList.contains('is-open'))nav.setAttribute('aria-hidden','true');});
   }
   document.querySelectorAll('[data-year]').forEach(el=>el.textContent=new Intl.DateTimeFormat('en-KE',{timeZone:church.timezone,year:'numeric'}).format(new Date()));
 
