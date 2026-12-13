@@ -238,6 +238,14 @@ body::before {
     color:#f0c96f !important;
   }
 }
+@media (max-width:760px) {
+  :root[data-theme="light"] .site-header .menu-toggle,
+  :root[data-theme="light"] .site-header .theme-toggle {
+    color:#172c2b !important;
+    border-color:rgba(23,44,43,.28) !important;
+    background:#f7f5ef !important;
+  }
+}
 @media (max-width:360px) {
   .site-header .brand-text strong { font-size:.82rem; }
   .site-header .theme-toggle {
