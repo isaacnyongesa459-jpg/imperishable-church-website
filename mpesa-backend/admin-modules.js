@@ -144,7 +144,7 @@ function createAdminModulesRouter(pool, { requireAdmin, requireAdminOrigin, hash
 
   // Leadership uses the existing table and public /api/leaders allowlist.
   read("/leaders", async (_req, res) => {
-    const result = await pool.query(`SELECT id,name,title,biography,photo_url,display_order,published FROM leaders ORDER BY display_order,id`);
+    const result = await pool.query(`SELECT id,name,title,biography,photo_url,phone,email,education,ministry_experience,responsibilities,show_phone,show_email,display_order,published FROM leaders ORDER BY display_order,id`);
     return res.json({ success: true, leaders: result.rows });
   });
   const saveLeader = async (req, res, update) => {
@@ -152,13 +152,21 @@ function createAdminModulesRouter(pool, { requireAdmin, requireAdminOrigin, hash
     const title = clean(req.body?.title, 150, true);
     const biography = clean(req.body?.biography, 5000);
     const photoUrl = clean(req.body?.photo_url, 2000);
+    const phone = clean(req.body?.phone, 40);
+    const email = clean(req.body?.email, 254);
+    const education = clean(req.body?.education, 3000);
+    const ministryExperience = clean(req.body?.ministry_experience, 5000);
+    const responsibilities = clean(req.body?.responsibilities, 5000);
     if (photoUrl && (!/^https:\/\//i.test(photoUrl))) throw bad("Leadership photographs must use an HTTPS URL.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Provide a valid leadership email address.");
     const displayOrder = Number(req.body?.display_order || 0);
     if (!Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 10000) throw bad("Provide a valid display order.");
     const published = bool(req.body?.published);
+    const showPhone = bool(req.body?.show_phone) && Boolean(phone);
+    const showEmail = bool(req.body?.show_email) && Boolean(email);
     const result = update
-      ? await pool.query(`UPDATE leaders SET name=$1,title=$2,biography=$3,photo_url=$4,display_order=$5,published=$6 WHERE id=$7 RETURNING id,name,title,biography,photo_url,display_order,published`, [name,title,biography,photoUrl,displayOrder,published,req.params.id])
-      : await pool.query(`INSERT INTO leaders(name,title,biography,photo_url,display_order,published) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,title,biography,photo_url,display_order,published`, [name,title,biography,photoUrl,displayOrder,published]);
+      ? await pool.query(`UPDATE leaders SET name=$1,title=$2,biography=$3,photo_url=$4,phone=$5,email=$6,education=$7,ministry_experience=$8,responsibilities=$9,show_phone=$10,show_email=$11,display_order=$12,published=$13,updated_at=NOW() WHERE id=$14 RETURNING id,name,title,biography,photo_url,phone,email,education,ministry_experience,responsibilities,show_phone,show_email,display_order,published`, [name,title,biography,photoUrl,phone,email,education,ministryExperience,responsibilities,showPhone,showEmail,displayOrder,published,req.params.id])
+      : await pool.query(`INSERT INTO leaders(name,title,biography,photo_url,phone,email,education,ministry_experience,responsibilities,show_phone,show_email,display_order,published) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,name,title,biography,photo_url,phone,email,education,ministry_experience,responsibilities,show_phone,show_email,display_order,published`, [name,title,biography,photoUrl,phone,email,education,ministryExperience,responsibilities,showPhone,showEmail,displayOrder,published]);
     if (update && !result.rowCount) return notFound(res, "Leadership profile not found.");
     return res.status(update ? 200 : 201).json({ success: true, leader: result.rows[0] });
   };

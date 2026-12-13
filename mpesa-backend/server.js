@@ -480,11 +480,28 @@ async function initializeDatabase() {
         title VARCHAR(150) NOT NULL,
         biography TEXT NOT NULL DEFAULT '',
         photo_url TEXT NOT NULL DEFAULT '',
+        phone VARCHAR(40) NOT NULL DEFAULT '',
+        email VARCHAR(254) NOT NULL DEFAULT '',
+        education TEXT NOT NULL DEFAULT '',
+        ministry_experience TEXT NOT NULL DEFAULT '',
+        responsibilities TEXT NOT NULL DEFAULT '',
+        show_phone BOOLEAN NOT NULL DEFAULT FALSE,
+        show_email BOOLEAN NOT NULL DEFAULT FALSE,
         display_order INTEGER NOT NULL DEFAULT 0,
         published BOOLEAN NOT NULL DEFAULT FALSE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    await pool.query(`ALTER TABLE leaders
+      ADD COLUMN IF NOT EXISTS phone VARCHAR(40) NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS email VARCHAR(254) NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS education TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS ministry_experience TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS responsibilities TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS show_phone BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS show_email BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`);
 
     // ========================================
     // 5. CHURCH SERVICES
@@ -1345,7 +1362,10 @@ app.get("/api/announcements", async (req, res) => {
 app.get("/api/leaders", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, title, biography, photo_url
+      `SELECT id, name, title, biography, photo_url,
+              education, ministry_experience, responsibilities,
+              CASE WHEN show_phone THEN phone ELSE '' END AS phone,
+              CASE WHEN show_email THEN email ELSE '' END AS email
        FROM leaders
        WHERE published = TRUE
        ORDER BY display_order ASC, id ASC`
