@@ -1,0 +1,136 @@
+/* Imperishable Crown — 2026 redesign layer.
+   Loaded after site.css/modern-ui.css. Elevates the existing emerald/gold/ivory
+   identity without changing content, routes, giving, or backend behaviour. */
+:root{
+  --rd-emerald:#122b29;--rd-emerald-2:#1b3d39;--rd-gold:#b88a50;--rd-gold-2:#dfc293;
+  --rd-ivory:#f7f5ef;--rd-ink:#172c2b;--rd-muted:#5d6d67;--rd-line:rgba(23,44,43,.13);
+  --rd-radius:18px;--rd-shadow:0 24px 60px rgba(18,43,41,.14);
+  --rd-ease:cubic-bezier(.22,.61,.21,1);
+}
+html{scroll-padding-top:104px}
+::selection{background:var(--rd-gold);color:#fff}
+body{text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+img{height:auto}
+:focus-visible{outline:3px solid var(--rd-gold);outline-offset:3px;border-radius:4px}
+
+/* Header */
+.site-header{transition:box-shadow .35s var(--rd-ease),background .35s var(--rd-ease)}
+body.rd-scrolled .site-header{box-shadow:0 14px 38px rgba(18,43,41,.14)}
+.main-nav a{position:relative;padding-block:6px}
+.main-nav a::after{content:"";position:absolute;left:0;right:100%;bottom:0;height:2px;background:var(--rd-gold);transition:right .3s var(--rd-ease)}
+.main-nav a:hover::after,.main-nav a[aria-current="page"]::after{right:0}
+.btn{border-radius:999px;transition:transform .25s var(--rd-ease),box-shadow .25s var(--rd-ease),background .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(18,43,41,.22)}
+.btn:active{transform:translateY(0)}
+
+/* Hero */
+.hero{min-height:min(92svh,860px)}
+.hero::before{animation:rd-kenburns 24s var(--rd-ease) infinite alternate}
+@keyframes rd-kenburns{from{transform:scale(1.02)}to{transform:scale(1.1)}}
+.hero-content{animation:rd-rise 1s var(--rd-ease) both}
+@keyframes rd-rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.page-hero{position:relative;overflow:hidden}
+.page-hero::after{content:"";position:absolute;inset:auto -10% -55% auto;width:520px;height:520px;border-radius:50%;
+  background:radial-gradient(circle,rgba(223,194,147,.28),transparent 65%);pointer-events:none}
+
+/* Cards & imagery */
+.card,.belief{transition:transform .35s var(--rd-ease),box-shadow .35s var(--rd-ease)}
+.card:hover,.belief:hover{transform:translateY(-5px);box-shadow:var(--rd-shadow)}
+.photo-frame,.split-banner{overflow:hidden;border-radius:var(--rd-radius)}
+.photo-frame img,.split-banner img{transition:transform .8s var(--rd-ease)}
+.photo-frame:hover img,.split-banner:hover img{transform:scale(1.045)}
+.schedule{border-radius:var(--rd-radius);overflow:hidden}
+
+/* Reveal on scroll (JS adds .rd-in; content stays visible without JS) */
+.rd-reveal{opacity:0;transform:translateY(26px);transition:opacity .8s var(--rd-ease),transform .8s var(--rd-ease)}
+.rd-reveal.rd-in{opacity:1;transform:none}
+
+/* New homepage sections */
+.rd-section{padding:clamp(64px,9vw,116px) 0}
+.rd-section--emerald{background:linear-gradient(150deg,var(--rd-emerald),var(--rd-emerald-2));color:#f2efe6}
+.rd-section--emerald h2{color:#fff}
+.rd-section--emerald p{color:#cfdbd4}
+.rd-head{max-width:720px;margin-bottom:clamp(30px,5vw,52px)}
+.rd-head h2{font:400 clamp(2rem,4.4vw,3.4rem)/1.12 var(--serif,Georgia,serif);letter-spacing:-.03em;margin:12px 0 14px}
+.rd-head h2 em{color:var(--rd-gold);font-weight:400}
+.rd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.rd-card{background:#fff;border:1px solid var(--rd-line);border-radius:var(--rd-radius);padding:28px;
+  transition:transform .35s var(--rd-ease),box-shadow .35s var(--rd-ease)}
+.rd-card:hover{transform:translateY(-5px);box-shadow:var(--rd-shadow)}
+.rd-card h3{font:600 1.18rem var(--serif,Georgia,serif);margin:14px 0 8px;color:var(--rd-ink)}
+.rd-card p{color:var(--rd-muted);margin:0 0 16px;font-size:.95rem}
+.rd-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  background:rgba(184,138,80,.14);color:var(--rd-gold)}
+.rd-icon svg{width:23px;height:23px}
+.rd-pastor{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,6vw,72px);align-items:center}
+.rd-pastor blockquote{font:400 clamp(1.55rem,3.2vw,2.4rem)/1.3 var(--serif,Georgia,serif);
+  margin:18px 0;color:#fff}
+.rd-pastor blockquote em{color:var(--rd-gold-2)}
+.rd-pastor .rd-sign{color:var(--rd-gold-2);font-weight:700;letter-spacing:.04em}
+.rd-pastor img{width:100%;height:100%;max-height:520px;object-fit:cover;border-radius:var(--rd-radius);box-shadow:var(--rd-shadow)}
+.rd-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.rd-gallery figure{margin:0;position:relative;overflow:hidden;border-radius:var(--rd-radius);aspect-ratio:4/3;background:var(--rd-emerald)}
+.rd-gallery img{width:100%;height:100%;object-fit:cover;transition:transform .8s var(--rd-ease)}
+.rd-gallery figure:hover img{transform:scale(1.06)}
+.rd-gallery figcaption{position:absolute;inset:auto 0 0;padding:38px 18px 14px;color:#fff;font-size:.86rem;font-weight:600;
+  background:linear-gradient(transparent,rgba(10,24,22,.82))}
+.rd-actions{display:flex;flex-wrap:wrap;gap:13px;margin-top:26px}
+
+/* Search */
+.rd-search-btn{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--rd-line);background:transparent;color:inherit;cursor:pointer;flex:0 0 auto}
+.rd-search-btn svg{width:19px;height:19px}
+.rd-search-btn:hover{border-color:var(--rd-gold);color:var(--rd-gold)}
+.rd-search{position:fixed;inset:0;z-index:80;display:none;padding:12svh 18px 18px;
+  background:rgba(10,24,22,.62);backdrop-filter:blur(8px)}
+.rd-search.rd-open{display:block}
+.rd-search-panel{max-width:640px;margin-inline:auto;background:var(--rd-ivory);color:var(--rd-ink);
+  border-radius:20px;box-shadow:var(--rd-shadow);overflow:hidden;animation:rd-rise .35s var(--rd-ease) both}
+.rd-search-panel input{width:100%;border:0;border-bottom:1px solid var(--rd-line);background:transparent;
+  padding:20px 22px;font-size:1.05rem;color:inherit}
+.rd-search-panel input:focus{outline:none;border-bottom-color:var(--rd-gold)}
+.rd-results{list-style:none;margin:0;padding:10px;max-height:52svh;overflow:auto}
+.rd-results a{display:block;padding:12px 14px;border-radius:12px}
+.rd-results a:hover,.rd-results a:focus-visible{background:rgba(184,138,80,.14)}
+.rd-results strong{display:block;font-family:var(--serif,Georgia,serif);font-size:1.02rem}
+.rd-results small{color:var(--rd-muted)}
+.rd-empty{padding:18px;color:var(--rd-muted)}
+
+/* Prayer form + back to top */
+.rd-prayer{margin-top:clamp(36px,6vw,64px);background:#fff;border:1px solid var(--rd-line);
+  border-radius:var(--rd-radius);padding:clamp(24px,4vw,40px);box-shadow:var(--rd-shadow)}
+.rd-prayer h2{font:400 clamp(1.7rem,3.4vw,2.5rem)/1.15 var(--serif,Georgia,serif);margin:10px 0}
+.rd-prayer .field textarea{min-height:130px}
+.rd-status{min-height:1.5em;font-weight:600}
+.rd-backtop{position:fixed;right:18px;bottom:18px;z-index:60;width:48px;height:48px;border-radius:50%;
+  border:0;background:var(--rd-emerald);color:#fff;cursor:pointer;box-shadow:var(--rd-shadow);
+  opacity:0;pointer-events:none;transform:translateY(10px);transition:.35s var(--rd-ease)}
+.rd-backtop.rd-show{opacity:1;pointer-events:auto;transform:none}
+.rd-backtop svg{width:20px;height:20px;vertical-align:middle}
+
+/* Dark theme */
+:root[data-theme="dark"] .rd-card,:root[data-theme="dark"] .rd-prayer{background:#1d3330;border-color:rgba(255,255,255,.12)}
+:root[data-theme="dark"] .rd-card h3{color:#f5f1e6}
+:root[data-theme="dark"] .rd-card p{color:#b9c6bf}
+:root[data-theme="dark"] .rd-search-panel{background:#1d3330;color:#f5f1e6}
+:root[data-theme="dark"] .rd-results small,:root[data-theme="dark"] .rd-empty{color:#b9c6bf}
+
+@media(max-width:860px){
+  .rd-pastor{grid-template-columns:1fr}
+  .rd-gallery{grid-template-columns:1fr 1fr}
+  .rd-gallery figure:first-child{grid-column:1/-1;aspect-ratio:16/10}
+  .hero{min-height:auto}
+  .header-cta{display:none}
+}
+@media(max-width:560px){
+  .rd-gallery{grid-template-columns:1fr}
+  .rd-gallery figure{aspect-ratio:16/11}
+  .rd-actions .btn{width:100%}
+  .rd-search{padding-top:6svh}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero::before,.hero-content,.rd-search-panel{animation:none}
+  .rd-reveal{opacity:1;transform:none;transition:none}
+  .card,.belief,.rd-card,.photo-frame img,.split-banner img,.rd-gallery img{transition:none}
+  html{scroll-behavior:auto}
+}
