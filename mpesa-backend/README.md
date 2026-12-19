@@ -100,10 +100,25 @@ The repository-root `_config.yml` excludes `mpesa-backend/admin-pages` and `mpes
 ## Holy Bible reader
 The Bible reader is part of the public static site and does not use this backend. `bible.html`, `bible.css`, and `bible.js` call the keyless [HelloAO Free Use Bible API](https://bible.helloao.org/docs/) directly from the browser, so no Bible route, API key, environment variable, or Render setting is needed. The catalog is limited to editions the API actually returns in English, Kiswahili, Gikuyu, Dholuo, and Kalenjin; Luhya/Bukusu is not offered because no such edition was available. Notes, bookmarks, highlights, and reading preferences are stored in the browser only. No scripture content is written to PostgreSQL.
 
-## Church assistant
+## Church assistant (advanced AI)
 
-The public website includes a floating church assistant on every public page. `POST /api/church-assistant` accepts a `message` string from 2 to 500 characters, applies an in-memory rate limit of 20 requests per IP per 10 minutes, and returns only verified church information or a cautious fallback. The endpoint uses the optional server-side `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_CHAT_MODEL` settings when configured; no AI credential is sent to GitHub Pages. If the provider is unavailable or no key is configured, the endpoint falls back to verified answers and directs unknown questions to the church team.
+The public website includes the floating **Ask the Church** assistant on every public page (`church-assistant.js` + `church-assistant.css`, with the pure local knowledge engine in `assistant-engine.js`).
 
-Administrators with the existing Settings permission can manage the assistant knowledge base from `/admin/admin-settings.html`. The editor uses the protected endpoints `GET/POST /api/admin/assistant-knowledge`, `PUT/DELETE /api/admin/assistant-knowledge/:id`. Startup creates the additive `church_assistant_knowledge` table idempotently in the existing PostgreSQL database. Never put private member, payment, or pastoral-care records into this public-answer knowledge base.
+**How answering works**
+1. The browser first calls `POST /api/assistant/chat` with `{ message, history, language }` (session history capped server-side; nothing is stored).
+2. If an AI key is configured, the backend (`mpesa-backend/assistant.js`) calls the OpenAI-compatible provider server-side with a system prompt grounded in `mpesa-backend/assistant-knowledge.json` plus admin-managed knowledge, with guardrails: verified church facts only, no invented verses/contacts/events, English/Kiswahili, pastoral disclaimer, crisis sensitivity, and prompt-injection resistance. Rate limit: 30 requests/IP/10 minutes.
+3. If no key is configured or the provider fails, the backend returns `source: "ai-unconfigured"` / `"ai-error"` and the website seamlessly uses its verified local engine (intent matching with spelling tolerance, session context, EN/SW core answers, daily scripture, encouragement). The local engine is never presented as cloud AI.
 
-For production, add `OPENAI_API_KEY` and optionally `OPENAI_BASE_URL` and `OPENAI_CHAT_MODEL` to the Render backend environment. If the key is omitted, the verified fallback mode remains functional. After deployment, confirm the backend URL in `church-assistant.js` matches the deployed HTTPS origin, then test the public assistant and the authenticated Settings editor.
+**Activate live AI on Render** — set these environment variables on the backend service, then redeploy:
+- `AI_API_KEY` — provider API key (required for live AI)
+- `AI_MODEL` — optional, default `gpt-4o-mini`
+- `AI_BASE_URL` — optional, default `https://api.openai.com/v1` (any OpenAI-compatible endpoint)
+- Legacy `OPENAI_API_KEY` / `OPENAI_CHAT_MODEL` / `OPENAI_BASE_URL` are still honoured as fallbacks.
+
+Never put the key in frontend code or Git. Legacy `POST /api/church-assistant` remains as an alias of the chat endpoint.
+
+**Prayer requests, callbacks, feedback** — prayer and callback flows submit through the existing `POST /api/contact` admin inbox with type and confidentiality consent recorded in the subject/message; they are never displayed publicly. `POST /api/assistant/feedback` stores thumbs up/down in the same inbox. Events are fetched live from `GET /api/events`; verse search uses the same HelloAO Bible API as the Bible reader.
+
+**Admin knowledge** — administrators with the Settings permission manage extra verified answers from `/admin/admin-settings.html` via the protected `GET/POST /api/admin/assistant-knowledge`, `PUT/DELETE /api/admin/assistant-knowledge/:id` endpoints. Never put private member, payment, or pastoral-care records into this public-answer knowledge base.
+
+**Tests** — `node --test tests/assistant.test.js` from the repository root covers the local engine and backend validation/prompt/rate-limit logic without network or database.
