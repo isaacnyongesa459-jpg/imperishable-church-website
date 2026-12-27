@@ -16,6 +16,7 @@ const childrenAdminView = require("./children-admin-view");
 const { initializeChildrenSponsors, createChildrenSponsorsRouter } = require("./children-sponsors");
 const { createAdminModulesRouter } = require("./admin-modules");
 const { registerAssistantRoutes } = require("./assistant");
+const { initializePaystack, createPaystackRouter } = require("./paystack");
 const { Pool } = require("pg");
 const crypto = require("crypto");
 const app = express();
@@ -369,6 +370,7 @@ app.use("/api/admin", createAdminModulesRouter(pool, {
   verifyAdminPassword
 }));
 app.use(createChildrenSponsorsRouter(pool, { requireAdmin, requireAdminOrigin }));
+app.use("/api/payments", createPaystackRouter(pool, { requireAdmin, hasAdminModuleAccess }));
 
 // ========================================
 // DATABASE INITIALIZATION
@@ -3803,6 +3805,7 @@ async function startServer() {
   try {
     await initializeDatabase();
     await initializeChildrenSponsors(pool);
+    await initializePaystack(pool);
 
     app.listen(PORT, "0.0.0.0", () => {
       console.log(

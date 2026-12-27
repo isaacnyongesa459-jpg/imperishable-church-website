@@ -944,3 +944,50 @@ a:focus-visible {
         animation-iteration-count: 1 !important;
     }
 }
+
+/* ========== PAYSTACK GIVING (paystack- prefix) ==========
+   Note: donate.html currently loads site.css, not donate.css, so the
+   critical paystack- rules are also inlined in donate.html and
+   give-thank-you.html. Keep the two in sync. */
+.paystack-card { grid-column: 1 / -1; }
+.paystack-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.paystack-form-grid .paystack-span { grid-column: 1 / -1; }
+.paystack-health { font-size: .8rem; margin: 0 0 14px; }
+.paystack-health:empty { display: none; }
+.paystack-health[data-state="error"] { color: #9c2b2b; font-weight: 600; }
+.paystack-health[data-state="test"],
+.paystack-health[data-state="warn"] { color: #8a6420; font-weight: 600; }
+.paystack-status { font-size: .85rem; margin: 13px 0 0; min-height: 1.2em; }
+.paystack-status:empty { display: none; }
+.paystack-status[data-state="error"] { color: #9c2b2b; font-weight: 600; }
+.paystack-status[data-state="success"] { color: #1d6b4f; font-weight: 600; }
+.paystack-summary { margin: 0 0 16px; border: 1px solid #e4e2d9; background: #e9eee7; padding: 6px 16px; }
+.paystack-summary-row { display: flex; justify-content: space-between; gap: 18px; padding: 9px 0; border-bottom: 1px solid #e4e2d9; }
+.paystack-summary-row:last-child { border-bottom: 0; }
+.paystack-summary dt, .paystack-receipt-summary dt { font-size: .78rem; font-weight: 700; color: #66736e; }
+.paystack-summary dd, .paystack-receipt-summary dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.paystack-review-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.paystack-edit-btn { background: transparent; border: 1px solid #e4e2d9; width: auto !important; padding: 0 20px; }
+.paystack-loading { opacity: .75; cursor: wait; }
+.paystack-loading .paystack-btn-text:before,
+.paystack-spinner:before { content: ""; display: inline-block; width: .85em; height: .85em; margin-right: .55em; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; vertical-align: -.12em; animation: paystack-spin .8s linear infinite; }
+@keyframes paystack-spin { to { transform: rotate(360deg); } }
+.paystack-receipt-card { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #e4e2d9; border-top: 4px solid #b88a50; padding: 34px; }
+.paystack-receipt-summary { margin: 20px 0; border: 1px solid #e4e2d9; background: #e9eee7; padding: 6px 16px; }
+.paystack-receipt-status[data-state="error"] { color: #9c2b2b; font-weight: 600; }
+.paystack-receipt-status[data-state="pending"] { color: #8a6420; font-weight: 600; }
+.paystack-receipt-status[data-state="success"] { color: #1d6b4f; font-weight: 600; }
+.paystack-receipt-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+@media (max-width: 760px) {
+    .paystack-form-grid { grid-template-columns: 1fr; }
+    .paystack-review-actions { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .paystack-loading .paystack-btn-text:before,
+    .paystack-spinner:before { animation: none; }
+}
+@media print {
+    .announcement, .site-header, .site-footer, .page-hero,
+    .paystack-receipt-actions, .toast { display: none !important; }
+    .paystack-receipt-card { box-shadow: none; border: 1px solid #999; max-width: none; }
+}

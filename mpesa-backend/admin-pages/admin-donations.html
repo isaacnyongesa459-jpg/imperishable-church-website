@@ -8,6 +8,20 @@
   <link rel="stylesheet" href="/admin-assets/css/admin-pages.css">
   <script defer src="/admin-assets/js/admin-global.js"></script>
   <script defer src="/admin-assets/js/admin-donations.js"></script>
+  <script defer src="/admin-assets/js/admin-paystack.js"></script>
+  <style>
+    /* Paystack admin section */
+    .paystack-campaign{margin:12px 0}
+    .paystack-campaign-head{display:flex;justify-content:space-between;gap:14px;font-size:12px;margin-bottom:6px}
+    .paystack-campaign-head span{color:var(--muted)}
+    .paystack-progress{height:10px;border-radius:999px;background:#e7ece7;overflow:hidden}
+    .paystack-progress>span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#123d32,#b88a50)}
+    .paystack-detail-row{display:flex;justify-content:space-between;gap:18px;padding:8px 0;border-bottom:1px solid var(--line,#e4e2d9);font-size:12px}
+    .paystack-detail-row dt{font-weight:700;color:var(--muted)}
+    .paystack-detail-row dd{margin:0;text-align:right;overflow-wrap:anywhere}
+    #paystackDetailDialog{border:1px solid var(--line,#e4e2d9);border-radius:14px;padding:22px;max-width:min(520px,calc(100vw - 32px));width:100%}
+    #paystackDetailDialog::backdrop{background:rgba(10,25,20,.45)}
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#adminMain">Skip to page content</a>
@@ -52,6 +66,34 @@
       <main class="admin-main" id="adminMain" data-page-title="Donations">
         <div class="toast" id="adminToast" role="status" aria-live="polite" hidden></div>
         <div class="module-heading"><div><p class="eyebrow">CHURCH OFFICE · DONATIONS</p><h2>Donations</h2><p>Verified giving records</p></div></div><section class="page-intro"><p>Verified donation records from M-Pesa Daraja and PayPal. This page is read-only; payment reconciliation remains in the existing backend flow.</p></section><section class="panel"><div class="panel-heading"><div><h2>Donation transactions</h2><p>Donor and payment details are available only to authorized roles.</p></div><button class="button button-quiet" id="refreshDonations" type="button">Refresh</button></div><p id="donationsStatus" class="inline-status" role="status" aria-live="polite">Loading donation records…</p><div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Provider</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead><tbody id="donationsRows"><tr><td colspan="5">Loading records…</td></tr></tbody></table></div></section>
+
+        <section class="panel" id="paystackAdmin" aria-labelledby="paystackAdminHeading">
+          <div class="panel-heading"><div><h2 id="paystackAdminHeading">Paystack donations</h2><p>Gifts received through Paystack checkout. Totals count verified successful payments only.</p></div><div><button class="button button-quiet" id="paystackRefresh" type="button">Refresh</button> <button class="button button-primary" id="paystackExportCsv" type="button">Export CSV</button></div></div>
+          <p id="paystackAdminStatus" class="inline-status" role="status" aria-live="polite">Loading Paystack donations…</p>
+          <section class="metric-grid" aria-label="Paystack totals">
+            <article class="metric-card"><span>Total received (successful)</span><strong id="paystackTotalAmount">—</strong><small>Verified Paystack gifts</small></article>
+            <article class="metric-card"><span>Successful gifts</span><strong id="paystackTotalCount">—</strong><small>Completed payments</small></article>
+            <article class="metric-card"><span>Pending</span><strong id="paystackPendingCount">—</strong><small>Awaiting confirmation</small></article>
+            <article class="metric-card"><span>Failed / abandoned</span><strong id="paystackFailedCount">—</strong><small>Not received</small></article>
+          </section>
+          <h3 style="margin:18px 0 4px">Campaign progress</h3>
+          <div id="paystackCampaigns"><p class="inline-status">Loading campaign progress…</p></div>
+          <div class="filter-row" role="group" aria-label="Filter Paystack donations">
+            <label>Category<select id="paystackFilterCategory"><option value="">All categories</option><option value="tithes">Tithes</option><option value="offerings">Offerings</option><option value="general">General donations</option><option value="development">Church development projects</option><option value="campaigns">Special fundraising campaigns</option></select></label>
+            <label>Status<select id="paystackFilterStatus"><option value="">All statuses</option><option value="success">Success</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="abandoned">Abandoned</option></select></label>
+            <label>From date<input id="paystackFilterFrom" type="date"></label>
+            <label>To date<input id="paystackFilterTo" type="date"></label>
+            <label>Search<input id="paystackFilterSearch" type="search" placeholder="Name, email or reference" autocomplete="off"></label>
+            <button class="button button-primary" id="paystackApplyFilters" type="button">Apply filters</button>
+            <button class="button button-quiet" id="paystackClearFilters" type="button">Clear</button>
+          </div>
+          <div class="table-wrap"><table class="admin-table"><thead><tr><th>Date</th><th>Donor</th><th>Category</th><th>Amount</th><th>Status</th><th>Reference</th><th>Details</th></tr></thead><tbody id="paystackRows"><tr><td colspan="7">Loading records…</td></tr></tbody></table></div>
+          <dialog id="paystackDetailDialog" aria-labelledby="paystackDetailHeading">
+            <h3 id="paystackDetailHeading" style="margin-top:0">Paystack donation details</h3>
+            <dl id="paystackDetailBody" style="margin:0 0 16px"></dl>
+            <button class="button button-primary" id="paystackDetailClose" type="button">Close</button>
+          </dialog>
+        </section>
       </main>
       <footer class="admin-footer"><span>Imperishable Crown Outreach Baptist Church</span><span>Private administration · <a href="/admin/login">Sign-in</a></span></footer>
     </div>
