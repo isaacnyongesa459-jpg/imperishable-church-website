@@ -12,6 +12,7 @@ const express = require("express");
 const fs = require("node:fs");
 const path = require("node:path");
 const adminViews = require("./admin-views");
+const { demoDashboard } = require("./admin-demo");
 const childrenAdminView = require("./children-admin-view");
 const { initializeChildrenSponsors, createChildrenSponsorsRouter } = require("./children-sponsors");
 const { createAdminModulesRouter } = require("./admin-modules");
@@ -1714,6 +1715,16 @@ app.get(["/admin", "/admin/login"], (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.type("html").send(adminViews.login);
+});
+// Read-only sample demo: static page only. It deliberately creates no admin
+// session/cookie, reads no database records and exposes no actions, so it
+// can be viewed without credentials while real admin pages stay protected.
+app.get("/admin/demo", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.type("html").send(demoDashboard);
 });
 app.use("/admin-assets", express.static(path.join(__dirname, "admin-assets"), {
   fallthrough: false,
